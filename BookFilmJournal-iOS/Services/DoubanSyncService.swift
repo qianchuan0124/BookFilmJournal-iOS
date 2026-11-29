@@ -143,7 +143,7 @@ enum DoubanSyncService {
 
         if !remote.isEmpty {
             progress?(min(0.99, Double(step) / Double(steps)), L10n.Sync.progressDetails)
-            remote = await enrichRemoteRecords(remote, cookie: cookie, progress: progress)
+            remote = await enrichRemoteRecords(remote, cookie: cookie, store: store, progress: progress)
         }
 
         var result = DoubanSyncResult()
@@ -170,6 +170,9 @@ enum DoubanSyncService {
         }
 
         propagateRecordMetadata(in: store)
+        store.syncDoulistReadStatesFromRecords()
+        store.syncPlanItemsFromSources()
+        store.ensureShadowRecords()
         progress?(1, L10n.Sync.progressCovers)
         await CoverStore.download(records: store.records, mediaTypes: Set(remote.map(\.media))) { done, total in
             progress?(0.99, L10n.Sync.progressCoverCache(String(describing: done), String(describing: total)))
@@ -295,14 +298,16 @@ enum DoubanSyncService {
             }
 
             let isCollection = !remote.id.allSatisfy(\.isNumber)
+            let existing = store.doulistItems.filter { $0.doulistID == doulist.id }
             let items = try await fetchDoulistItems(
                 doubanID: remote.id,
                 doulistID: doulist.id,
                 media: media,
                 isCollection: isCollection,
-                cookie: cookie
+                cookie: cookie,
+                existing: existing,
+                records: store.records
             )
-            let existing = store.doulistItems.filter { $0.doulistID == doulist.id }
             if items.isEmpty && !existing.isEmpty {
                 log("doulist items empty, keep existing id=\(remote.id) count=\(existing.count)")
                 itemTotal += existing.count
@@ -312,13 +317,21 @@ enum DoubanSyncService {
             var merged: [DoulistItem] = []
             for var item in items {
                 let exact = store.records.first {
-                    $0.subjectID == item.subjectID && $0.mediaType == item.mediaType && !$0.isDeleted
+                    $0.subjectID == item.subjectID
+                        && $0.mediaType == item.mediaType
+                        && !$0.isDeleted
+                        && $0.isHidden != true
                 }
                 let readEdition = readEdition(of: item, in: store.records)
                 let record = readEdition ?? exact
                 if let old = bySubject[item.subjectID] {
                     item.id = old.id
-                    item.isRead = old.isRead || readEdition != nil || exact?.status == .done
+                    item.isReadEdited = old.isReadEdited
+                    if old.isReadEdited == true {
+                        item.isRead = old.isRead
+                    } else {
+                        item.isRead = readEdition != nil || exact?.status == .done
+                    }
                     item.durationMinutes = item.durationMinutes ?? old.durationMinutes ?? record?.durationMinutes
                     item.pages = item.pages ?? old.pages ?? record?.pages
                     item.wordCount = item.wordCount ?? old.wordCount ?? record?.wordCount
@@ -348,17 +361,6 @@ enum DoubanSyncService {
                 merged = ordered
             }
 
-            for item in merged {
-                for planIndex in store.planItems.indices where store.planItems[planIndex].subjectID == item.subjectID {
-                    if store.planItems[planIndex].statsText.isEmpty
-                        || store.planItems[planIndex].statsText.contains("未设置")
-                        || store.planItems[planIndex].statsText.contains("未统计") {
-                        store.planItems[planIndex].statsText = item.statsText
-                    }
-                    if store.planItems[planIndex].coverURL == nil { store.planItems[planIndex].coverURL = item.coverURL }
-                    if store.planItems[planIndex].releaseDate == nil { store.planItems[planIndex].releaseDate = item.releaseDate }
-                }
-            }
             store.doulistItems.removeAll { $0.doulistID == doulist.id }
             store.doulistItems.append(contentsOf: merged)
             itemTotal += merged.count
@@ -460,7 +462,9 @@ enum DoubanSyncService {
         doulistID: UUID,
         media: MediaType,
         isCollection: Bool,
-        cookie: String?
+        cookie: String?,
+        existing: [DoulistItem],
+        records: [MediaRecord]
     ) async throws -> [DoulistItem] {
         var result: [DoulistItem] = []
         var start = 0
@@ -478,7 +482,7 @@ enum DoubanSyncService {
             request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
             if let cookie, !cookie.isEmpty { request.setValue(cookie, forHTTPHeaderField: "Cookie") }
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse else { break }
+            guard let http = response as? HTTPURLResponse else { throw DoubanSyncError.parse }
             log("doulist items id=\(doubanID) collection=\(isCollection) start=\(start) status=\(http.statusCode) bytes=\(data.count)")
             if http.statusCode == 401 || http.statusCode == 403 { throw DoubanSyncError.loginRequired }
             let itemKey = isCollection ? "subject_collection_items" : "items"
@@ -486,7 +490,7 @@ enum DoubanSyncService {
                   let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let raw = object[itemKey] as? [[String: Any]] else {
                 log("doulist items parse failed id=\(doubanID) body=\(String(decoding: data.prefix(160), as: UTF8.self))")
-                break
+                throw DoubanSyncError.parse
             }
             total = intValue(object["total"]) ?? raw.count
             for value in raw {
@@ -518,6 +522,31 @@ enum DoubanSyncService {
             start += max(max(intValue(object["count"]) ?? raw.count, raw.count), 1)
             page += 1
             try await Task.sleep(for: .milliseconds(160))
+        }
+        for index in result.indices {
+            let item = result[index]
+            guard let old = existing.first(where: { $0.subjectID == item.subjectID }) else { continue }
+            let record = records.first {
+                !$0.isDeleted && $0.subjectID == item.subjectID && $0.mediaType == item.mediaType
+            }
+            if (result[index].coverURL ?? "").isEmpty {
+                result[index].coverURL = old.coverURL ?? record?.coverURL
+            }
+            if (result[index].releaseDate ?? "").isEmpty {
+                result[index].releaseDate = old.releaseDate ?? record?.releaseDate
+            }
+            if result[index].durationMinutes == nil {
+                result[index].durationMinutes = old.durationMinutes ?? record?.durationMinutes
+            }
+            if result[index].pages == nil {
+                result[index].pages = old.pages ?? record?.pages
+            }
+            if result[index].wordCount == nil {
+                result[index].wordCount = old.wordCount ?? record?.wordCount
+            }
+            if result[index].year == nil {
+                result[index].year = old.year ?? record?.year
+            }
         }
         return await enrichDoulistItems(result, cookie: cookie)
     }
@@ -556,10 +585,21 @@ enum DoubanSyncService {
         if changed { store.save() }
     }
 
-    private static func enrichRemoteRecords(_ records: [RemoteRecord], cookie: String?, progress: ((Double, String) -> Void)?) async -> [RemoteRecord] {
+    private static func enrichRemoteRecords(_ records: [RemoteRecord], cookie: String?, store: LibraryStore, progress: ((Double, String) -> Void)?) async -> [RemoteRecord] {
         var result = records
-        let candidates = records.indices.filter { index in
-            let record = records[index]
+        for index in result.indices {
+            let item = result[index]
+            guard let local = store.records.first(where: {
+                !$0.isDeleted && $0.subjectID == item.subjectID && $0.mediaType == item.media
+            }) else { continue }
+            if result[index].durationMinutes == nil { result[index].durationMinutes = local.durationMinutes }
+            if result[index].pages == nil { result[index].pages = local.pages }
+            if result[index].wordCount == nil { result[index].wordCount = local.wordCount }
+            if result[index].year == nil { result[index].year = local.year }
+            if (result[index].releaseDate ?? "").isEmpty { result[index].releaseDate = local.releaseDate }
+        }
+        let candidates = result.indices.filter { index in
+            let record = result[index]
             if record.media == .book {
                 return record.pages == nil || record.wordCount == nil
             }
@@ -866,6 +906,8 @@ enum DoubanSyncService {
         }
 
         let selectedMedia = Set(remote.map(\.media))
+        let referencedSubjectIDs = Set(store.doulistItems.map(\.subjectID))
+            .union(store.planItems.filter { $0.deletedAt == nil }.map(\.subjectID))
         let defaults = UserDefaults.standard
         for media in selectedMedia {
             for status in RecordStatus.allCases where scopes.contains(where: { $0.media == media && $0.status == status }) {
@@ -886,6 +928,9 @@ enum DoubanSyncService {
                         shouldRemove = previous.contains(record.subjectID) && !remoteIDs.contains(record.subjectID)
                     case .full:
                         shouldRemove = !remoteIDs.contains(record.subjectID)
+                            && !record.isLocalEdited
+                            && !record.subjectID.hasPrefix("manual-")
+                            && !referencedSubjectIDs.contains(record.subjectID)
                     }
                     if shouldRemove {
                         record.deletedAt = Date()
@@ -941,16 +986,15 @@ enum DoubanSyncService {
     }
 
     private static func readEdition(of item: DoulistItem, in records: [MediaRecord]) -> MediaRecord? {
+        guard item.mediaType == .book else { return nil }
         let target = normalizedTitle(item.title)
         guard target.count >= 2 else { return nil }
         return records.first { record in
             guard !record.isDeleted,
+                  record.isHidden != true,
                   record.mediaType == item.mediaType,
                   record.status == .done else { return false }
-            let title = normalizedTitle(record.title)
-            guard !title.isEmpty else { return false }
-            return title == target
-                || (min(title.count, target.count) >= 4 && (title.contains(target) || target.contains(title)))
+            return normalizedTitle(record.title) == target
         }
     }
 

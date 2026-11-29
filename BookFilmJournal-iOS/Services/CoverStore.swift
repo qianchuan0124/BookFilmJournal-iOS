@@ -47,6 +47,60 @@ enum CoverStore {
 
     static func linkKey(for subjectID: String) -> String { "\(subjectID)-link" }
 
+    static func highResolutionURL(from value: String) -> String {
+        var result = value
+        for token in ["s_ratio_poster", "m_ratio_poster", "l_ratio_poster"] {
+            result = result.replacingOccurrences(of: token, with: "raw")
+        }
+        return result
+    }
+
+    #if canImport(UIKit)
+    private static let highResolutionCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 30
+        cache.totalCostLimit = 120 * 1024 * 1024
+        return cache
+    }()
+
+    private static func highResolutionURL(for key: String) -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let directory = base.appendingPathComponent("BookFilmJournal", isDirectory: true)
+            .appendingPathComponent("CoversHighRes", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let safe = key.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        return directory.appendingPathComponent(safe.isEmpty ? "cover-\(key.hashValue)" : safe)
+            .appendingPathExtension("jpg")
+    }
+
+    static func highResolutionImage(urlString: String, key: String) async -> UIImage? {
+        guard !urlString.isEmpty else { return nil }
+        let cacheKey = "\(key)|\(urlString)"
+        if let cached = highResolutionCache.object(forKey: cacheKey as NSString) {
+            return cached
+        }
+        let fileURL = highResolutionURL(for: key)
+        if let data = try? Data(contentsOf: fileURL), let image = UIImage(data: data) {
+            highResolutionCache.setObject(image, forKey: cacheKey as NSString, cost: data.count)
+            return image
+        }
+        guard let data = await fetchImageData(urlString: urlString),
+              let image = UIImage(data: data) else { return nil }
+        let maxSide: CGFloat = 2400
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let output = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        let outputData = output.jpegData(compressionQuality: 0.9) ?? data
+        try? outputData.write(to: fileURL, options: .atomic)
+        highResolutionCache.setObject(output, forKey: cacheKey as NSString, cost: outputData.count)
+        return output
+    }
+    #endif
+
     static func fetchImageData(urlString: String) async -> Data? {
         guard !urlString.isEmpty else { return nil }
         for candidate in mirrorURLs(urlString) {

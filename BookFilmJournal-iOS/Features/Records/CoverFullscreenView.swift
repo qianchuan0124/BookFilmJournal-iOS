@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct CoverFullscreenView: View {
     @Environment(\.dismiss) private var dismiss
@@ -7,6 +10,18 @@ struct CoverFullscreenView: View {
     @State private var lastScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var lastOffset: CGSize = .zero
+    #if canImport(UIKit)
+    @State private var highResolutionImage: UIImage?
+    #endif
+
+    private var highResolutionURL: String? {
+        guard record.localCover != true,
+              record.coverSource != .link,
+              record.coverSource != .builtin,
+              let value = record.coverRemoteURL ?? record.coverURL,
+              !value.isEmpty else { return nil }
+        return CoverStore.highResolutionURL(from: value)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -14,8 +29,22 @@ struct CoverFullscreenView: View {
             ZStack {
                 Color.black.ignoresSafeArea()
 
-                PosterCover(record: record)
+                Group {
+                    #if canImport(UIKit)
+                    if let highResolutionImage {
+                        Image(uiImage: highResolutionImage)
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        PosterCover(record: record)
+                    }
+                    #else
+                    PosterCover(record: record)
+                    #endif
+                }
                     .frame(width: max(120, width))
+                    .aspectRatio(2 / 3, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .shadow(color: .black.opacity(0.55), radius: 28, y: 12)
                     .scaleEffect(scale)
                     .offset(offset)
@@ -46,6 +75,16 @@ struct CoverFullscreenView: View {
         }
         .background(Color.black)
         .statusBarHidden(true)
+        .task(id: record.coverURL) {
+            #if canImport(UIKit)
+            guard let highResolutionURL,
+                  let image = await CoverStore.highResolutionImage(
+                    urlString: highResolutionURL,
+                    key: "\(record.mediaType.rawValue)-\(record.subjectID)"
+                  ) else { return }
+            highResolutionImage = image
+            #endif
+        }
         .onTapGesture {
             if scale == 1 { dismiss() }
         }

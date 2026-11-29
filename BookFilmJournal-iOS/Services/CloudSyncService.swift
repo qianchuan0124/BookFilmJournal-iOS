@@ -142,6 +142,8 @@ private struct IOSDoulistItemFields: Codable {
     var listKey: String
     var mediaType: String
     var subjectID: String
+    var isRead: Bool? = nil
+    var isReadEdited: Bool? = nil
     var durationMinutes: Int?
     var pages: Int?
     var wordCount: Int?
@@ -158,6 +160,7 @@ private struct IOSPlanItemFields: Codable {
     var mediaType: String
     var subjectID: String
     var isRead: Bool
+    var isReadEdited: Bool? = nil
     var statsText: String?
     var releaseDate: String?
     var note: String?
@@ -182,7 +185,7 @@ enum CloudSyncService {
     static let bookmarkKey = "bookfilm.sync.folderBookmark"
     static let folderNameKey = "bookfilm.sync.folderName"
     static let lastStateKey = "bookfilm.sync.lastState"
-    static let lastTimeKey = "bookfilm.sync.lastTime"
+    static let lastTimeKey = "bookfilm.cloud.lastTime"
     static let lastSnapshotKey = "bookfilm.sync.lastSnapshot"
     static let autoBackupKey = "bookfilm.sync.autoBackup"
     static let autoSyncKey = "bookfilm.sync.autoSync"
@@ -335,7 +338,14 @@ enum CloudSyncService {
 
     static func lastBackupText() -> String {
         guard let raw = UserDefaults.standard.string(forKey: lastTimeKey), !raw.isEmpty else { return "" }
-        guard let date = manifestDateFormatter.date(from: raw) else { return raw }
+        let date: Date
+        if let parsed = manifestDateFormatter.date(from: raw) {
+            date = parsed
+        } else if let epoch = Double(raw) {
+            date = Date(timeIntervalSince1970: epoch > 10_000_000_000 ? epoch / 1000 : epoch)
+        } else {
+            return ""
+        }
         let display = DateFormatter()
         display.locale = Locale(identifier: "zh_CN")
         display.dateFormat = "M 月 d 日 HH:mm"
@@ -795,6 +805,8 @@ enum CloudSyncService {
                 listKey: listKey,
                 mediaType: item.mediaType.rawValue,
                 subjectID: item.subjectID,
+                isRead: item.isRead,
+                isReadEdited: item.isReadEdited,
                 durationMinutes: item.durationMinutes,
                 pages: item.pages,
                 wordCount: item.wordCount,
@@ -817,6 +829,7 @@ enum CloudSyncService {
                 mediaType: item.mediaType.rawValue,
                 subjectID: item.subjectID,
                 isRead: item.isRead,
+                isReadEdited: item.isReadEdited,
                 statsText: item.statsText,
                 releaseDate: item.releaseDate,
                 note: item.note,
@@ -896,6 +909,7 @@ enum CloudSyncService {
                 guard let fields = planLookup[key] else { return item }
                 var value = item
                 value.isRead = fields.isRead
+                value.isReadEdited = fields.isReadEdited
                 if let stats = fields.statsText { value.statsText = stats }
                 if let release = fields.releaseDate { value.releaseDate = release }
                 if let note = fields.note { value.note = note }
@@ -917,6 +931,8 @@ enum CloudSyncService {
             let key = "\(listKey)|\(item.mediaType.rawValue)|\(item.subjectID)"
             guard let fields = itemLookup[key] else { return item }
             var value = item
+            if let read = fields.isRead { value.isRead = read }
+            value.isReadEdited = fields.isReadEdited
             value.durationMinutes = fields.durationMinutes ?? value.durationMinutes
             value.pages = fields.pages ?? value.pages
             value.wordCount = fields.wordCount ?? value.wordCount

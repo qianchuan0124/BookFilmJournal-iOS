@@ -348,6 +348,7 @@ enum ExcelImportService {
                 title: title,
                 subjectID: subjectID,
                 isRead: parseRead(table.value(row, ["状态"])),
+                isReadEdited: manualReadValue(table.value(row, ["手动已读"]), fallback: existing?.isReadEdited),
                 art: existing?.art ?? placeholderArt(media: media, subjectID: subjectID, title: title),
                 durationMinutes: int(table.value(row, ["时长"])) ?? existing?.durationMinutes,
                 pages: int(table.value(row, ["页数"])) ?? existing?.pages,
@@ -432,6 +433,7 @@ enum ExcelImportService {
                 title: title,
                 subjectID: subjectID,
                 isRead: parseRead(table.value(row, ["状态"])),
+                isReadEdited: manualReadValue(table.value(row, ["手动已读"]), fallback: existing?.isReadEdited),
                 art: existing?.art ?? placeholderArt(media: media, subjectID: subjectID, title: title),
                 statsText: record?.statsText ?? existing?.statsText ?? "",
                 position: int(table.value(row, ["顺序"])) ?? offset,
@@ -505,6 +507,12 @@ enum ExcelImportService {
         let text = value.lowercased()
         if text.contains("想") || text.contains("wish") { return .wish }
         return .done
+    }
+
+    private static func manualReadValue(_ value: String, fallback: Bool?) -> Bool? {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if text.isEmpty { return fallback }
+        return isTrue(text)
     }
 
     private static func parseRead(_ value: String) -> Bool {

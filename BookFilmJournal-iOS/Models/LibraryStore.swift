@@ -37,8 +37,9 @@ final class LibraryStore {
         recoverCoverMetadata()
         deduplicateDoulists()
         normalizeDoulistMediaTypes()
+        syncDoulistReadStatesFromRecords()
+        syncPlanItemsFromSources()
         ensureShadowRecords()
-        syncPlanItemStatsFromSources()
     }
 
     private func recoverCoverMetadata() {
@@ -336,6 +337,8 @@ final class LibraryStore {
         }
         if purgedRecords.count != oldCount { save() }
         records.insert(record, at: 0)
+        syncDoulistReadStatesFromRecords()
+        syncPlanItemsFromSources()
         save()
     }
 
@@ -348,6 +351,8 @@ final class LibraryStore {
             unignoreSubject(media: record.mediaType, subjectID: record.subjectID)
         }
         refreshPlanItemStats(subjectID: record.subjectID, mediaType: record.mediaType, statsText: record.statsText)
+        syncDoulistReadStatesFromRecords()
+        syncPlanItemsFromSources()
         save()
     }
 
@@ -407,21 +412,115 @@ final class LibraryStore {
         save()
     }
 
-    private func syncPlanItemStatsFromSources() {
+    func syncDoulistReadStatesFromRecords() {
         var changed = false
-        for index in planItems.indices where planItems[index].deletedAt == nil {
-            let item = planItems[index]
-            let doulist = doulistItems.first {
-                $0.subjectID == item.subjectID && $0.mediaType == item.mediaType
+        for index in doulistItems.indices where doulistItems[index].isReadEdited != true {
+            let item = doulistItems[index]
+            let targetTitle = item.mediaType == .book ? normalizedBookTitle(item.title) : ""
+            let isRead = records.contains {
+                guard !$0.isDeleted,
+                      $0.isHidden != true,
+                      $0.mediaType == item.mediaType else { return false }
+                if $0.subjectID == item.subjectID { return $0.status == .done }
+                guard item.mediaType == .book,
+                      $0.status == .done,
+                      !targetTitle.isEmpty else { return false }
+                return normalizedBookTitle($0.title) == targetTitle
             }
-            let record = records.first {
-                !$0.isDeleted && $0.subjectID == item.subjectID && $0.mediaType == item.mediaType
-            }
-            guard let source = doulist?.statsText ?? record?.statsText else { continue }
-            if planItems[index].statsText != source {
-                planItems[index].statsText = source
+            if doulistItems[index].isRead != isRead {
+                doulistItems[index].isRead = isRead
                 changed = true
             }
+        }
+        for index in doulists.indices {
+            let readCount = doulistItems.filter {
+                $0.doulistID == doulists[index].id && $0.isRead
+            }.count
+            if doulists[index].readCount != readCount {
+                doulists[index].readCount = readCount
+                changed = true
+            }
+        }
+        if changed { save() }
+    }
+
+    private func normalizedBookTitle(_ value: String) -> String {
+        value.lowercased().unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) || isCJK($0) }
+            .map(String.init)
+            .joined()
+    }
+
+    private func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x3040...0x30FF, 0xAC00...0xD7AF:
+            return true
+        default:
+            return false
+        }
+    }
+
+    func syncPlanItemsFromSources() {
+        var changed = false
+        var foldersToRefresh: Set<UUID> = []
+        for index in planItems.indices where planItems[index].deletedAt == nil {
+            let item = planItems[index]
+            let targetTitle = item.mediaType == .book ? normalizedBookTitle(item.title) : ""
+            let doulistMatches = doulistItems.filter {
+                $0.mediaType == item.mediaType
+                    && ($0.subjectID == item.subjectID
+                        || (item.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle($0.title) == targetTitle))
+            }
+            let exactRecord = records.first {
+                !$0.isDeleted
+                    && $0.isHidden != true
+                    && $0.subjectID == item.subjectID
+                    && $0.mediaType == item.mediaType
+            }
+            let editionRecord = item.mediaType == .book && !targetTitle.isEmpty
+                ? records.first {
+                    !$0.isDeleted
+                        && $0.isHidden != true
+                        && $0.mediaType == .book
+                        && $0.status == .done
+                        && normalizedBookTitle($0.title) == targetTitle
+                }
+                : nil
+            let record = exactRecord?.status == .done ? exactRecord : (editionRecord ?? exactRecord)
+            let sourceRead: Bool?
+            if doulistMatches.contains(where: \.isRead) || record?.status == .done {
+                sourceRead = true
+            } else if !doulistMatches.isEmpty || record != nil {
+                sourceRead = false
+            } else {
+                sourceRead = nil
+            }
+            let doulist = doulistMatches.first { $0.isRead } ?? doulistMatches.first
+            if planItems[index].isReadEdited != true, let sourceRead, planItems[index].isRead != sourceRead {
+                planItems[index].isRead = sourceRead
+                foldersToRefresh.insert(planItems[index].folderID)
+                changed = true
+            }
+            if let source = doulist?.statsText ?? record?.statsText,
+               planItems[index].statsText.isEmpty
+                    || planItems[index].statsText.contains("未设置")
+                    || planItems[index].statsText.contains("未统计") {
+                if planItems[index].statsText != source {
+                    planItems[index].statsText = source
+                    changed = true
+                }
+            }
+            if planItems[index].coverURL == nil, let cover = doulist?.coverURL ?? record?.coverURL {
+                planItems[index].coverURL = cover
+                changed = true
+            }
+            if planItems[index].releaseDate == nil, let release = doulist?.releaseDate ?? record?.releaseDate {
+                planItems[index].releaseDate = release
+                changed = true
+            }
+        }
+        for folderID in foldersToRefresh {
+            updatePlanCounts(folderID: folderID)
         }
         if changed { save() }
     }
@@ -449,6 +548,7 @@ final class LibraryStore {
     func togglePlanItem(id: UUID) {
         guard let index = planItems.firstIndex(where: { $0.id == id }) else { return }
         planItems[index].isRead.toggle()
+        planItems[index].isReadEdited = true
         updatePlanCounts(folderID: planItems[index].folderID)
         ensureShadowRecords()
         save()
@@ -614,7 +714,13 @@ final class LibraryStore {
             let key = "\(item.doulistID.uuidString)|\(item.mediaType.rawValue)|\(item.subjectID)"
             if let index = indexByKey[key] {
                 var existing = mergedItems[index]
-                existing.isRead = existing.isRead || item.isRead
+                if existing.isReadEdited == true {
+                } else if item.isReadEdited == true {
+                    existing.isRead = item.isRead
+                    existing.isReadEdited = true
+                } else {
+                    existing.isRead = existing.isRead || item.isRead
+                }
                 existing.durationMinutes = existing.durationMinutes ?? item.durationMinutes
                 existing.pages = existing.pages ?? item.pages
                 existing.wordCount = existing.wordCount ?? item.wordCount
@@ -726,6 +832,7 @@ final class LibraryStore {
         doulistItems[index] = item
         ensureShadowRecords()
         refreshPlanItemStats(subjectID: item.subjectID, mediaType: item.mediaType, statsText: item.statsText)
+        syncPlanItemsFromSources()
         save()
     }
 
@@ -801,7 +908,7 @@ final class LibraryStore {
         deduplicateDoulists()
         save()
         ensureShadowRecords()
-        syncPlanItemStatsFromSources()
+        syncPlanItemsFromSources()
     }
 
     func save() {

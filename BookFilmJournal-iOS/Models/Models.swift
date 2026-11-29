@@ -198,6 +198,7 @@ struct DoulistItem: Identifiable, Codable, Hashable {
     var title: String
     var subjectID: String
     var isRead: Bool
+    var isReadEdited: Bool? = nil
     var art: PosterArt
     var durationMinutes: Int?
     var pages: Int?
@@ -254,6 +255,7 @@ struct PlanItem: Identifiable, Codable, Hashable {
     var title: String
     var subjectID: String
     var isRead: Bool
+    var isReadEdited: Bool? = nil
     var art: PosterArt
     var statsText: String
     var position: Int

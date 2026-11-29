@@ -70,8 +70,8 @@ enum ExcelExportService {
         }
         let recycleRecordRows = store.deletedRecords.map(recycleRecordRow)
 
-        let doulistItemHeaders = ["豆列ID", "类型", "条目ID", "标题", "链接", "封面URL", "封面路径", "评分", "短评", "简介", "位置", "创建时间", "状态", "时长", "页数", "字数", "年份", "上映日期"]
-        let planHeaders = ["计划名称", "顺序", "类型", "条目ID", "标题", "链接", "封面URL", "封面路径", "来源", "来源ID", "备注", "状态", "上映日期"]
+        let doulistItemHeaders = ["豆列ID", "类型", "条目ID", "标题", "链接", "封面URL", "封面路径", "评分", "短评", "简介", "位置", "创建时间", "状态", "手动已读", "时长", "页数", "字数", "年份", "上映日期"]
+        let planHeaders = ["计划名称", "顺序", "类型", "条目ID", "标题", "链接", "封面URL", "封面路径", "来源", "来源ID", "备注", "状态", "手动已读", "上映日期"]
 
         func doulistItemRow(_ doulistID: String, _ item: DoulistItem, _ index: Int) -> [String] {
             [
@@ -81,6 +81,7 @@ enum ExcelExportService {
                 item.comment ?? "", item.intro ?? "",
                 "\(index)", item.createdAt.map { markerStamp.string(from: $0) } ?? "",
                 item.isRead ? "已读/已看" : "未读/未看",
+                item.isReadEdited == true ? "是" : "",
                 item.durationMinutes.map(String.init) ?? "",
                 item.pages.map(String.init) ?? "",
                 item.wordCount.map(String.init) ?? "",
@@ -93,7 +94,9 @@ enum ExcelExportService {
                 folder.title, "\(item.position)", folder.mediaType.rawValue,
                 item.subjectID, item.title, "", item.coverURL ?? "", "",
                 item.source ?? "", item.sourceID ?? "", item.note,
-                item.isRead ? "已读/已看" : "未读/未看", item.releaseDate ?? ""
+                item.isRead ? "已读/已看" : "未读/未看",
+                item.isReadEdited == true ? "是" : "",
+                item.releaseDate ?? ""
             ]
         }
 

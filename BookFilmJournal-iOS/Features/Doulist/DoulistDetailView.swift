@@ -344,6 +344,9 @@ struct DoulistItemEditor: View {
 
     private func save() {
         var updated = item
+        if isRead != item.isRead {
+            updated.isReadEdited = true
+        }
         updated.isRead = isRead
         updated.durationMinutes = Int(durationText)
         updated.pages = Int(pagesText)

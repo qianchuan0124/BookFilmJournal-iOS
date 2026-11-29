@@ -7,9 +7,11 @@ struct SettingsView: View {
     @AppStorage("bookfilm.appearance") private var appearanceRaw = AppAppearance.system.rawValue
     @AppStorage("bookfilm.doubanID") private var doubanID = "catnine"
     @AppStorage("bookfilm.doubanAvatarURL") private var doubanAvatarURL = ""
+    @AppStorage("bookfilm.sync.lastTime") private var doubanLastSync: Double = 0
     @AppStorage(CloudSyncService.folderNameKey) private var cloudFolderName = ""
     @AppStorage(CloudSyncService.lastTimeKey) private var cloudLastBackup = ""
     @State private var showLogin = false
+    @State private var showSync = false
     @State private var showAppearance = false
     @State private var showSearch = false
     @State private var authState: DoubanAuthState = .noCookie
@@ -39,6 +41,14 @@ struct SettingsView: View {
     private var appearance: AppAppearance {
         AppAppearance(rawValue: appearanceRaw) ?? .system
     }
+
+    private var doubanSyncSummary: String {
+        guard doubanLastSync > 0 else { return L10n.Records.syncDouban }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M 月 d 日 HH:mm"
+        return "\(L10n.Records.lastSync) \(formatter.string(from: Date(timeIntervalSince1970: doubanLastSync)))"
+    }
     private var cookieSaved: Bool { KeychainStore.loadCookie() != nil }
 
     var body: some View {
@@ -53,25 +63,32 @@ struct SettingsView: View {
                         .padding(.top, 4)
                 }
 
-                HStack(spacing: 12) {
-                    profileAvatar
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.Settings.brandName)
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(Theme.text)
-                        Text(L10n.Settings.doubanIDSyncSummary(String(describing: doubanID)))
-                            .font(.appCaption)
-                            .foregroundStyle(Theme.text3)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.82)
+                Button {
+                    showSync = true
+                } label: {
+                    HStack(spacing: 12) {
+                        profileAvatar
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L10n.Settings.brandName)
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(Theme.text)
+                            Text(doubanSyncSummary)
+                                .font(.appCaption)
+                                .foregroundStyle(Theme.text3)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        TagView(
+                            text: authState == .checking ? L10n.Settings.checking : authState.label,
+                            style: authState == .valid ? .read : (authState == .expired ? .danger : .neutral)
+                        )
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.text4)
                     }
-                    Spacer()
-                    TagView(
-                        text: authState == .checking ? L10n.Settings.checking : authState.label,
-                        style: authState == .valid ? .read : (authState == .expired ? .danger : .neutral)
-                    )
+                    .padding(14)
                 }
-                .padding(14)
+                .buttonStyle(.plain)
                 .background(Theme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border, lineWidth: 1))
@@ -170,8 +187,18 @@ struct SettingsView: View {
                 Task { await refreshDoubanProfile() }
             }
         }
+        .onChange(of: showSync) { _, isPresented in
+            if !isPresented {
+                Task { await refreshAuthState() }
+                Task { await refreshDoubanProfile() }
+            }
+        }
         .sheet(isPresented: $showLogin) {
             LoginSheet()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showSync) {
+            SyncSheet(media: .movie)
                 .presentationDetents([.large])
         }
         .sheet(isPresented: $showAppearance) {
