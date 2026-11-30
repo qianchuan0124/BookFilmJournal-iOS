@@ -147,23 +147,53 @@ struct RecordDetailView: View {
                     .font(.appH1)
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
-                HStack(spacing: 5) {
-                    Text("\(record.mediaType.label) · \(record.statusLabel)\(record.year.map { " · " + $0 } ?? "")")
-                        .font(.appCaption)
-                        .foregroundStyle(Theme.text3)
-                    if let tag = record.coverTag {
-                        TagView(text: tag, style: .teal)
-                    }
-                }
-                .padding(.top, 4)
 
                 infoRow(L10n.Records.myRating, value: record.ratingText, valueColor: record.rating > 0 ? Theme.star : Theme.text4)
-                infoRow(L10n.Records.localDate, value: record.displayDate + (record.isLocalEdited ? "  ●" : ""), valueColor: Theme.text)
-                infoRow(record.mediaType == .movie ? L10n.Records.duration : L10n.Records.pagesOrWords, value: record.statsText, valueColor: Theme.text)
+                Spacer(minLength: 0)
+                if record.mediaType == .movie, let releaseDate = record.releaseDate, !releaseDate.isEmpty {
+                    infoRow(L10n.Records.releaseDate, value: formattedReleaseDate(releaseDate), valueColor: Theme.text)
+                    Spacer(minLength: 0)
+                }
+                infoRow(recordDateLabel(record), value: record.displayDate, valueColor: Theme.text)
+                Spacer(minLength: 0)
+                if record.mediaType == .movie {
+                    infoRow(L10n.Records.duration, value: record.statsText, valueColor: Theme.text)
+                } else {
+                    infoRow(
+                        L10n.Records.pages,
+                        value: record.pages.map { L10n.Stats.pages(String($0)) } ?? L10n.Common.notSet,
+                        valueColor: Theme.text
+                    )
+                    Spacer(minLength: 0)
+                    infoRow(
+                        L10n.Records.words,
+                        value: record.wordsText ?? L10n.Common.notSet,
+                        valueColor: Theme.text
+                    )
+                }
+                Spacer(minLength: 0)
                 infoRow(L10n.Records.source, value: record.isLocalEdited ? L10n.Records.doubanLocalEdit : L10n.Records.douban, valueColor: Theme.text)
             }
+            .frame(height: 177, alignment: .top)
         }
         .padding(.top, 2)
+    }
+
+    private func recordDateLabel(_ record: MediaRecord) -> String {
+        switch (record.mediaType, record.status) {
+        case (.movie, .done): L10n.Records.watchedDate
+        case (.movie, .wish): L10n.Records.wishDate
+        case (.book, .done): L10n.Records.readDate
+        case (.book, .wish): L10n.Records.toReadDate
+        }
+    }
+
+    private func formattedReleaseDate(_ value: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: value) else { return value }
+        return DateFormatter.recordDate.string(from: date)
     }
 
     private func infoRow(_ label: String, value: String, valueColor: Color) -> some View {
@@ -178,7 +208,7 @@ struct RecordDetailView: View {
                 .foregroundStyle(valueColor)
                 .multilineTextAlignment(.trailing)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Theme.border).frame(height: 1)
         }

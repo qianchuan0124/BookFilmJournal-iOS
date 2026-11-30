@@ -427,8 +427,7 @@ struct CoverArtwork: View {
 
     var body: some View {
         GeometryReader { proxy in
-            ZStack {
-                PosterArtwork(art: art)
+            Group {
                 #if canImport(UIKit)
                 if let remoteImage {
                     Image(uiImage: remoteImage)
@@ -436,7 +435,11 @@ struct CoverArtwork: View {
                         .scaledToFill()
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .clipped()
+                } else {
+                    PosterArtwork(art: art)
                 }
+                #else
+                PosterArtwork(art: art)
                 #endif
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -644,9 +647,13 @@ struct PosterCover: View {
     }
 }
 
-struct PosterCardView: View {
+struct PosterCardView: View, Equatable {
     let record: MediaRecord
     var onTap: () -> Void
+
+    static func == (lhs: PosterCardView, rhs: PosterCardView) -> Bool {
+        lhs.record == rhs.record
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {

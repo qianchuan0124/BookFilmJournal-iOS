@@ -143,7 +143,7 @@ struct PlanDetailView: View {
         }
         .sheet(item: $detailItem) { item in
             PlanItemDetailSheet(item: item)
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
         }
         .sheet(item: $detailRecord) { record in
             RecordDetailView(recordID: record.id, onDeleted: { toast = L10n.Plan.movedToRecycleBin })
@@ -313,6 +313,16 @@ struct PlanItemDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let item: PlanItem
+    @State private var pagesText: String
+    @State private var wordsText: String
+    @State private var durationText: String
+
+    init(item: PlanItem) {
+        self.item = item
+        _pagesText = State(initialValue: item.pages.map(String.init) ?? "")
+        _wordsText = State(initialValue: item.wordCount.map(String.init) ?? "")
+        _durationText = State(initialValue: item.durationMinutes.map(String.init) ?? "")
+    }
 
     private var cleanStats: String {
         var stats = item.statsText
@@ -361,9 +371,26 @@ struct PlanItemDetailSheet: View {
                                 .foregroundStyle(Theme.text)
                         }
                     }
-                    FieldRow(label: item.mediaType == .movie ? L10n.Plan.duration : L10n.Plan.pagesOrWords) {
-                        Text(cleanStats)
-                            .foregroundStyle(Theme.text)
+                    if item.mediaType == .movie {
+                        FieldRow(label: L10n.Records.duration) {
+                            TextField(L10n.Records.durationExample, text: $durationText)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .foregroundStyle(Theme.text)
+                        }
+                    } else {
+                        FieldRow(label: L10n.Records.pages) {
+                            TextField("0", text: $pagesText)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .foregroundStyle(Theme.text)
+                        }
+                        FieldRow(label: L10n.Records.words) {
+                            TextField("0", text: $wordsText)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .foregroundStyle(Theme.text)
+                        }
                     }
                     FieldRow(label: L10n.Plan.doubanID, showDivider: false) {
                         Text(item.subjectID)
@@ -371,6 +398,19 @@ struct PlanItemDetailSheet: View {
                             .foregroundStyle(Theme.text3)
                     }
                 }
+
+                Button {
+                    store.updatePlanItemStats(
+                        id: item.id,
+                        pages: Int(pagesText),
+                        wordCount: Int(wordsText),
+                        durationMinutes: Int(durationText)
+                    )
+                    dismiss()
+                } label: {
+                    Label(L10n.Common.save, systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(OutlineButtonStyle(height: 44, radius: 12, font: .system(size: 15, weight: .semibold)))
 
                 Button {
                     store.togglePlanItem(id: item.id)
@@ -519,7 +559,10 @@ struct WishPickerSheet: View {
                 statsText: record.statsText,
                 position: position,
                 coverURL: record.coverURL,
-                releaseDate: record.releaseDate
+                releaseDate: record.releaseDate,
+                pages: record.pages,
+                wordCount: record.wordCount,
+                durationMinutes: record.durationMinutes
             )
             store.addPlanItem(item)
             position += 1
@@ -683,7 +726,10 @@ struct DoulistPickerSheet: View {
                     statsText: item.statsText,
                     position: position,
                     coverURL: item.coverURL,
-                    releaseDate: item.releaseDate
+                    releaseDate: item.releaseDate,
+                    pages: item.pages,
+                    wordCount: item.wordCount,
+                    durationMinutes: item.durationMinutes
                 )
             )
             position += 1

@@ -1,4 +1,8 @@
 import SwiftUI
+import UniformTypeIdentifiers
+#if canImport(UIKit)
+import UIKit
+#endif
 
 private enum PlanFilter: String, CaseIterable, Identifiable {
     case all, active, finished
@@ -20,6 +24,8 @@ struct PlanView: View {
     @State private var filter: PlanFilter = .all
     @State private var showNewPlan = false
     @State private var toast: String?
+    @State private var draggingFolderID: UUID?
+    @State private var dropTargetID: UUID?
 
     private var folders: [PlanFolder] {
         store.activePlanFolders
@@ -90,6 +96,41 @@ struct PlanView: View {
                         PlanFolderCard(folder: folder)
                     }
                     .buttonStyle(.plain)
+                    .onDrag {
+                        draggingFolderID = folder.id
+                        return NSItemProvider(object: folder.id.uuidString as NSString)
+                    }
+                    .onDrop(
+                        of: [.text],
+                        delegate: PlanFolderDropDelegate(
+                            targetID: folder.id,
+                            draggingID: $draggingFolderID,
+                            dropTargetID: $dropTargetID,
+                            onDrop: { sourceID in
+                                guard store.movePlanFolder(id: sourceID, before: folder.id) else { return false }
+                                #if canImport(UIKit)
+                                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                #endif
+                                toast = L10n.Common.orderUpdated
+                                return true
+                            }
+                        )
+                    )
+                    .overlay {
+                        if dropTargetID == folder.id {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(Theme.gold, lineWidth: 2)
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if dropTargetID == folder.id {
+                            Image(systemName: "arrow.up.and.down.circle.fill")
+                                .font(.system(size: 21, weight: .semibold))
+                                .foregroundStyle(Theme.goldDeep)
+                                .background(Circle().fill(Theme.surface))
+                                .padding(7)
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -310,5 +351,35 @@ struct NewPlanSheet: View {
         )
         onCreated?()
         dismiss()
+    }
+}
+
+
+private struct PlanFolderDropDelegate: DropDelegate {
+    let targetID: UUID
+    @Binding var draggingID: UUID?
+    @Binding var dropTargetID: UUID?
+    let onDrop: (UUID) -> Bool
+
+    func dropEntered(info: DropInfo) {
+        guard draggingID != nil else { return }
+        dropTargetID = targetID
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        if dropTargetID == targetID { dropTargetID = nil }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer {
+            draggingID = nil
+            dropTargetID = nil
+        }
+        guard let draggingID, draggingID != targetID else { return false }
+        return onDrop(draggingID)
     }
 }

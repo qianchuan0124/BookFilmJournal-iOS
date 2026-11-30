@@ -129,7 +129,9 @@ private struct IOSRecordFields: Codable {
     var subjectID: String
     var status: String
     var durationMinutes: Int?
+    var durationUpdatedAt: Date? = nil
     var pages: Int?
+    var wordCountUpdatedAt: Date? = nil
     var year: String?
     var releaseDate: String?
     var art: String?
@@ -145,8 +147,10 @@ private struct IOSDoulistItemFields: Codable {
     var isRead: Bool? = nil
     var isReadEdited: Bool? = nil
     var durationMinutes: Int?
+    var durationUpdatedAt: Date? = nil
     var pages: Int?
     var wordCount: Int?
+    var wordCountUpdatedAt: Date? = nil
     var year: String?
     var releaseDate: String?
     var rating: Int?
@@ -162,6 +166,10 @@ private struct IOSPlanItemFields: Codable {
     var isRead: Bool
     var isReadEdited: Bool? = nil
     var statsText: String?
+    var pages: Int? = nil
+    var wordCount: Int? = nil
+    var durationMinutes: Int? = nil
+    var statsUpdatedAt: Date? = nil
     var releaseDate: String?
     var note: String?
     var source: String?
@@ -786,7 +794,9 @@ enum CloudSyncService {
                 subjectID: record.subjectID,
                 status: record.status.rawValue,
                 durationMinutes: record.durationMinutes,
+                durationUpdatedAt: record.durationUpdatedAt,
                 pages: record.pages,
+                wordCountUpdatedAt: record.wordCountUpdatedAt,
                 year: record.year,
                 releaseDate: record.releaseDate,
                 art: record.art.rawValue,
@@ -808,8 +818,10 @@ enum CloudSyncService {
                 isRead: item.isRead,
                 isReadEdited: item.isReadEdited,
                 durationMinutes: item.durationMinutes,
+                durationUpdatedAt: item.durationUpdatedAt,
                 pages: item.pages,
                 wordCount: item.wordCount,
+                wordCountUpdatedAt: item.wordCountUpdatedAt,
                 year: item.year,
                 releaseDate: item.releaseDate,
                 rating: item.rating,
@@ -831,6 +843,10 @@ enum CloudSyncService {
                 isRead: item.isRead,
                 isReadEdited: item.isReadEdited,
                 statsText: item.statsText,
+                pages: item.pages,
+                wordCount: item.wordCount,
+                durationMinutes: item.durationMinutes,
+                statsUpdatedAt: item.statsUpdatedAt,
                 releaseDate: item.releaseDate,
                 note: item.note,
                 source: item.source,
@@ -856,7 +872,9 @@ enum CloudSyncService {
             guard let fields = lookup[key] else { return record }
             var value = record
             if let duration = fields.durationMinutes { value.durationMinutes = duration }
+            if let updated = fields.durationUpdatedAt { value.durationUpdatedAt = updated }
             if let pages = fields.pages { value.pages = pages }
+            if let updated = fields.wordCountUpdatedAt { value.wordCountUpdatedAt = updated }
             if let year = fields.year { value.year = year }
             if let release = fields.releaseDate { value.releaseDate = release }
             if let raw = fields.art, let art = PosterArt(rawValue: raw) { value.art = art }
@@ -911,6 +929,10 @@ enum CloudSyncService {
                 value.isRead = fields.isRead
                 value.isReadEdited = fields.isReadEdited
                 if let stats = fields.statsText { value.statsText = stats }
+                value.pages = fields.pages ?? value.pages
+                value.wordCount = fields.wordCount ?? value.wordCount
+                value.durationMinutes = fields.durationMinutes ?? value.durationMinutes
+                value.statsUpdatedAt = fields.statsUpdatedAt ?? value.statsUpdatedAt
                 if let release = fields.releaseDate { value.releaseDate = release }
                 if let note = fields.note { value.note = note }
                 if let source = fields.source { value.source = source }
@@ -934,8 +956,10 @@ enum CloudSyncService {
             if let read = fields.isRead { value.isRead = read }
             value.isReadEdited = fields.isReadEdited
             value.durationMinutes = fields.durationMinutes ?? value.durationMinutes
+            value.durationUpdatedAt = fields.durationUpdatedAt ?? value.durationUpdatedAt
             value.pages = fields.pages ?? value.pages
             value.wordCount = fields.wordCount ?? value.wordCount
+            value.wordCountUpdatedAt = fields.wordCountUpdatedAt ?? value.wordCountUpdatedAt
             value.year = fields.year ?? value.year
             value.releaseDate = fields.releaseDate ?? value.releaseDate
             value.rating = fields.rating ?? value.rating
@@ -1209,21 +1233,63 @@ enum DesktopSnapshotBridge {
                 try insertSetting(db, key: "ios_explore_sites", value: json)
             }
 
-            for record in snapshot.records where record.mediaType == .book && record.isHidden != true {
-                if let words = record.wordCount, words > 0 {
-                    try insertBookWords(db, record: record, now: now)
+            var bookWords: [String: (count: Int, updatedAt: Date?, priority: Int)] = [:]
+            func considerWordCount(subjectID: String, count: Int?, updatedAt: Date?, priority: Int) {
+                guard let count, count > 0 else { return }
+                guard let current = bookWords[subjectID] else {
+                    bookWords[subjectID] = (count, updatedAt, priority)
+                    return
                 }
+                if let updatedAt {
+                    if let currentDate = current.updatedAt {
+                        guard updatedAt > currentDate || (updatedAt == currentDate && priority > current.priority) else { return }
+                    }
+                } else if current.updatedAt != nil || priority <= current.priority {
+                    return
+                }
+                bookWords[subjectID] = (count, updatedAt, priority)
+            }
+            for record in snapshot.records where record.mediaType == .book && record.isHidden != true {
+                let priority = (record.status == .done ? 2 : 1) + (record.isLocalEdited ? 1 : 0)
+                considerWordCount(subjectID: record.subjectID, count: record.wordCount, updatedAt: record.wordCountUpdatedAt, priority: priority)
                 if let pages = record.pages, pages > 0 {
                     try insertBookMeta(db, record: record, now: now)
                 }
             }
-            var movieDurations: [String: Int] = [:]
-            for record in snapshot.records where record.mediaType == .movie && record.isHidden != true {
-                guard let duration = record.durationMinutes, duration > 0 else { continue }
-                movieDurations[record.subjectID] = max(movieDurations[record.subjectID] ?? 0, duration)
+            for item in snapshot.doulistItems where item.mediaType == .book {
+                considerWordCount(subjectID: item.subjectID, count: item.wordCount, updatedAt: item.wordCountUpdatedAt, priority: 0)
             }
-            for (subjectID, duration) in movieDurations {
-                try insertMovieMeta(db, subjectID: subjectID, duration: duration, now: now)
+            for (subjectID, value) in bookWords {
+                try insertBookWords(db, subjectID: subjectID, wordCount: value.count, updatedAt: value.updatedAt, now: now)
+            }
+            var movieDurations: [String: (minutes: Int, updatedAt: Date?, priority: Int)] = [:]
+            func considerDuration(subjectID: String, minutes: Int?, updatedAt: Date?, priority: Int) {
+                guard let minutes, minutes > 0 else { return }
+                guard let current = movieDurations[subjectID] else {
+                    movieDurations[subjectID] = (minutes, updatedAt, priority)
+                    return
+                }
+                if let updatedAt {
+                    if let currentDate = current.updatedAt {
+                        guard updatedAt > currentDate || (updatedAt == currentDate && priority > current.priority) else { return }
+                    }
+                } else if current.updatedAt != nil || priority <= current.priority {
+                    return
+                }
+                movieDurations[subjectID] = (minutes, updatedAt, priority)
+            }
+            for record in snapshot.records where record.mediaType == .movie && record.isHidden != true {
+                let priority = (record.status == .done ? 2 : 1) + (record.isLocalEdited ? 1 : 0)
+                considerDuration(subjectID: record.subjectID, minutes: record.durationMinutes, updatedAt: record.durationUpdatedAt, priority: priority)
+            }
+            for item in snapshot.doulistItems where item.mediaType == .movie {
+                considerDuration(subjectID: item.subjectID, minutes: item.durationMinutes, updatedAt: item.durationUpdatedAt, priority: 0)
+            }
+            for item in snapshot.planItems where item.mediaType == .movie {
+                considerDuration(subjectID: item.subjectID, minutes: item.durationMinutes, updatedAt: item.statsUpdatedAt, priority: 0)
+            }
+            for (subjectID, value) in movieDurations {
+                try insertMovieMeta(db, subjectID: subjectID, duration: value.minutes, updatedAt: value.updatedAt, now: now)
             }
 
             try exec(db, "COMMIT")
@@ -1405,20 +1471,20 @@ enum DesktopSnapshotBridge {
         guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
     }
 
-    private static func insertBookWords(_ db: OpaquePointer, record: MediaRecord, now: String) throws {
+    private static func insertBookWords(_ db: OpaquePointer, subjectID: String, wordCount: Int, updatedAt: Date?, now: String) throws {
         let stmt = try prepare(db, """
         INSERT OR REPLACE INTO book_words (subject_id, word_count, book_file, updated_at)
         VALUES (?,?,?,?)
         """)
         defer { sqlite3_finalize(stmt) }
-        bind(stmt, 1, record.subjectID)
-        bind(stmt, 2, Int64(record.wordCount ?? 0))
+        bind(stmt, 1, subjectID)
+        bind(stmt, 2, Int64(wordCount))
         bind(stmt, 3, "")
-        bind(stmt, 4, now)
+        bind(stmt, 4, updatedAt.map { secondFormatter.string(from: $0) } ?? now)
         guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
     }
 
-    private static func insertMovieMeta(_ db: OpaquePointer, subjectID: String, duration: Int, now: String) throws {
+    private static func insertMovieMeta(_ db: OpaquePointer, subjectID: String, duration: Int, updatedAt: Date?, now: String) throws {
         let stmt = try prepare(db, """
         INSERT OR REPLACE INTO movie_meta (subject_id, duration_minutes, duration_manual, updated_at)
         VALUES (?,?,?,?)
@@ -1427,7 +1493,7 @@ enum DesktopSnapshotBridge {
         bind(stmt, 1, subjectID)
         bind(stmt, 2, Int64(duration))
         bind(stmt, 3, 0)
-        bind(stmt, 4, now)
+        bind(stmt, 4, updatedAt.map { secondFormatter.string(from: $0) } ?? now)
         guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
     }
 

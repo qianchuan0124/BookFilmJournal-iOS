@@ -665,16 +665,42 @@ struct AppTabBar: View {
 
 // MARK: - Poster wall
 
-struct PosterWallGrid<Content: View>: View {
-    @ViewBuilder var content: Content
+struct PosterWallGrid: View {
+    let records: [MediaRecord]
+    var onTap: (MediaRecord) -> Void
+    var onAddToPlan: ((MediaRecord) -> Void)? = nil
+
+    private var rows: [[MediaRecord]] {
+        stride(from: 0, to: records.count, by: 3).map {
+            Array(records[$0..<min($0 + 3, records.count)])
+        }
+    }
 
     var body: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3),
-            alignment: .leading,
-            spacing: 14
-        ) {
-            content
+        VStack(spacing: 14) {
+            ForEach(0..<rows.count, id: \.self) { rowIndex in
+                let row = rows[rowIndex]
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(row) { record in
+                        PosterCardView(record: record, onTap: { onTap(record) })
+                            .equatable()
+                            .frame(maxWidth: .infinity)
+                            .contextMenu {
+                                if let onAddToPlan {
+                                    Button {
+                                        onAddToPlan(record)
+                                    } label: {
+                                        Label(L10n.Plan.addToPlan, systemImage: "folder.badge.plus")
+                                    }
+                                }
+                            }
+                    }
+                    ForEach(0..<max(0, 3 - row.count), id: \.self) { _ in
+                        Color.clear
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
         }
     }
 }

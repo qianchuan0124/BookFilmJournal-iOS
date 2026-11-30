@@ -85,6 +85,8 @@ enum ExcelImportService {
         store.deduplicateDoulists()
         rebuildDoulistCounts(store)
         rebuildPlanCounts(store)
+        store.syncDoulistReadStatesFromRecords()
+        store.syncPlanItemsFromSources()
         store.save()
         return result
     }
@@ -458,11 +460,14 @@ enum ExcelImportService {
             let subjectID = table.value(row, ["豆瓣ID", "条目ID"])
             guard !subjectID.isEmpty else { continue }
             if let words = int(table.value(row, ["字数"])) {
+                let now = Date()
                 for index in store.records.indices where store.records[index].subjectID == subjectID && store.records[index].mediaType == .book {
                     store.records[index].wordCount = words
+                    store.records[index].wordCountUpdatedAt = now
                 }
                 for index in store.doulistItems.indices where store.doulistItems[index].subjectID == subjectID && store.doulistItems[index].mediaType == .book {
                     store.doulistItems[index].wordCount = words
+                    store.doulistItems[index].wordCountUpdatedAt = now
                 }
                 result.bookWords += 1
             }

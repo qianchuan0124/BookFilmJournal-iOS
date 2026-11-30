@@ -380,6 +380,14 @@ enum L10n {
         static let local = L10nCore.string("records_local")
         /// 本地日期
         static let localDate = L10nCore.string("records_localDate")
+        /// 观影时间
+        static let watchedDate = L10nCore.string("records_watchedDate")
+        /// 想看时间
+        static let wishDate = L10nCore.string("records_wishDate")
+        /// 已读时间
+        static let readDate = L10nCore.string("records_readDate")
+        /// 想读时间
+        static let toReadDate = L10nCore.string("records_toReadDate")
         /// 本机 Keychain
         static let localKeychain = L10nCore.string("records_localKeychain")
         /// 定位
@@ -538,6 +546,8 @@ enum L10n {
         static func siteSummary(_ p1: Any, _ p2: Any) -> String {
             L10nCore.string("records_siteSummary", String(describing: p1), String(describing: p2))
         }
+        /// 首映日期
+        static let releaseDate = L10nCore.string("records_releaseDate")
         /// 来源
         static let source = L10nCore.string("records_source")
         /// 太空
@@ -722,6 +732,16 @@ enum L10n {
     enum Plan {
         /// 添加
         static let addButton = L10nCore.string("plan_addButton")
+        /// 添加到计划
+        static let addToPlan = L10nCore.string("plan_addToPlan")
+        /// 选择计划
+        static let choosePlan = L10nCore.string("plan_choosePlan")
+        /// 还没有对应计划，请先在计划页创建
+        static let noPlanFolders = L10nCore.string("plan_noPlanFolders")
+        /// 已在计划中
+        static let alreadyInPlan = L10nCore.string("plan_alreadyInPlan")
+        /// 已添加到计划
+        static let addedToPlan = L10nCore.string("plan_addedToPlan")
         /// 从豆列添加
         static let addFromDoulist = L10nCore.string("plan_addFromDoulist")
         /// 已在其他计划中的条目会给出提示；同一计划内不可重复添加。

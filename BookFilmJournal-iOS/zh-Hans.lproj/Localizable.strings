@@ -178,6 +178,11 @@
 "plan_planDeletedToast" = "计划已删除";
 "plan_addSuffix" = ")添加";
 "plan_addFromDoulist" = "从豆列添加";
+"plan_addToPlan" = "添加到计划";
+"plan_choosePlan" = "选择计划";
+"plan_noPlanFolders" = "还没有对应计划，请先在计划页创建";
+"plan_alreadyInPlan" = "已在计划中";
+"plan_addedToPlan" = "已添加到计划";
 "plan_exportPNG" = "导出 PNG";
 "plan_exportPNGFailed" = "导出 PNG 失败";
 "plan_watched" = "已看";
@@ -250,8 +255,13 @@
 "records_recordNotFound" = "记录不存在";
 "records_myRating" = "我的评分";
 "records_localDate" = "本地日期";
+"records_watchedDate" = "观影时间";
+"records_wishDate" = "想看时间";
+"records_readDate" = "已读时间";
+"records_toReadDate" = "想读时间";
 "records_duration" = "时长";
 "records_pagesOrWords" = "页数 / 字数";
+"records_releaseDate" = "首映日期";
 "records_source" = "来源";
 "records_doubanLocalEdit" = "豆瓣 · 本地修改";
 "records_douban" = "豆瓣";

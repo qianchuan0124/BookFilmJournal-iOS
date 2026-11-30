@@ -88,8 +88,10 @@ struct MediaRecord: Identifiable, Codable, Hashable {
     var comment: String = ""
     var intro: String = ""
     var durationMinutes: Int?
+    var durationUpdatedAt: Date? = nil
     var pages: Int?
     var wordCount: Int?
+    var wordCountUpdatedAt: Date? = nil
     var year: String?
     var releaseDate: String? = nil
     var isLocalEdited: Bool = false
@@ -201,8 +203,10 @@ struct DoulistItem: Identifiable, Codable, Hashable {
     var isReadEdited: Bool? = nil
     var art: PosterArt
     var durationMinutes: Int?
+    var durationUpdatedAt: Date? = nil
     var pages: Int?
     var wordCount: Int?
+    var wordCountUpdatedAt: Date? = nil
     var year: String?
     var releaseDate: String? = nil
     var coverURL: String? = nil
@@ -265,6 +269,10 @@ struct PlanItem: Identifiable, Codable, Hashable {
     var source: String? = nil
     var sourceID: String? = nil
     var note: String = ""
+    var pages: Int? = nil
+    var wordCount: Int? = nil
+    var durationMinutes: Int? = nil
+    var statsUpdatedAt: Date? = nil
 
     var readStatusLabel: String { isRead ? mediaType.doneLabel : mediaType.undoneLabel }
     var toggleReadLabel: String {

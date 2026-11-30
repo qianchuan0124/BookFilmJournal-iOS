@@ -21,6 +21,7 @@ struct DoulistDetailView: View {
     @State private var sort = "douban"
     @State private var selectedItem: DoulistItem?
     @State private var selectedRecord: MediaRecord?
+    @State private var planItem: DoulistItem?
     @State private var showManage = false
     @State private var toast: String?
 
@@ -150,6 +151,18 @@ struct DoulistDetailView: View {
                         }
                         Spacer(minLength: 0)
                         TagView(text: item.readStatusLabel, style: item.isRead ? .read : .wish)
+                        if !item.isRead {
+                            Button {
+                                planItem = item
+                            } label: {
+                                Image(systemName: "folder.badge.plus")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Theme.goldDeep)
+                                    .frame(width: 30, height: 30)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.Plan.addToPlan)
+                        }
                         if filter == .all && sort == "douban" {
                             Image(systemName: "line.3.horizontal")
                                 .font(.system(size: 15, weight: .semibold))
@@ -157,15 +170,6 @@ struct DoulistDetailView: View {
                                 .frame(width: 24, height: 30)
                                 .accessibilityHidden(true)
                         }
-                        Button {
-                            selectedItem = item
-                        } label: {
-                            Image(systemName: "pencil")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Theme.text3)
-                                .frame(width: 30, height: 30)
-                        }
-                        .buttonStyle(.plain)
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -221,6 +225,12 @@ struct DoulistDetailView: View {
         .sheet(item: $selectedItem) { item in
             DoulistItemEditor(item: item, onSaved: { toast = L10n.Doulist.itemUpdatedToast })
                 .presentationDetents([.medium])
+        }
+        .sheet(item: $planItem) { item in
+            DoulistAddToPlanSheet(item: item) {
+                toast = L10n.Plan.addedToPlan
+            }
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showManage) {
             if let doulist {
@@ -463,5 +473,113 @@ private struct DoulistManageSheet: View {
             return value
         }
         return nil
+    }
+}
+
+
+private struct DoulistAddToPlanSheet: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let item: DoulistItem
+    var onAdded: () -> Void
+
+    private var folders: [PlanFolder] {
+        store.activePlanFolders.filter { $0.mediaType == item.mediaType }
+    }
+
+    var body: some View {
+        SheetScaffold {
+            VStack(spacing: 0) {
+                SheetGrabber()
+                SheetHeader(
+                    title: L10n.Plan.choosePlan,
+                    leftTitle: L10n.Common.close,
+                    onLeft: { dismiss() }
+                )
+            }
+        } content: {
+            if folders.isEmpty {
+                EmptyStateView(
+                    icon: "folder",
+                    title: L10n.Plan.noPlanFolders,
+                    detail: L10n.Plan.createPlanHint
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.top, 36)
+            } else {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach(folders) { folder in
+                            let exists = store.planItems.contains {
+                                $0.folderID == folder.id
+                                    && $0.mediaType == item.mediaType
+                                    && $0.subjectID == item.subjectID
+                                    && $0.deletedAt == nil
+                            }
+                            Button {
+                                guard !exists else { return }
+                                store.addPlanItem(
+                                    PlanItem(
+                                        folderID: folder.id,
+                                        mediaType: item.mediaType,
+                                        title: item.title,
+                                        subjectID: item.subjectID,
+                                        isRead: item.isRead,
+                                        art: item.art,
+                                        statsText: item.statsText,
+                                        position: store.planItems(for: folder.id).count,
+                                        coverURL: item.coverURL,
+                                        releaseDate: item.releaseDate,
+                                        pages: item.pages,
+                                        wordCount: item.wordCount,
+                                        durationMinutes: item.durationMinutes
+                                    )
+                                )
+                                onAdded()
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: item.mediaType == .movie ? "film" : "book.closed")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(Theme.gold)
+                                        .frame(width: 34, height: 34)
+                                        .background(Theme.goldSoft)
+                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(folder.title)
+                                            .font(.appBody)
+                                            .fontWeight(.semibold)
+                                            .foregroundStyle(Theme.text)
+                                        Text("\(folder.itemCount) \(item.mediaType.noun) · \(folder.readCount) \(item.mediaType.doneLabel)")
+                                            .font(.appCaption)
+                                            .foregroundStyle(Theme.text3)
+                                    }
+                                    Spacer()
+                                    if exists {
+                                        Text(L10n.Plan.alreadyInPlan)
+                                            .font(.appCaption)
+                                            .foregroundStyle(Theme.text3)
+                                    } else {
+                                        Image(systemName: "plus.circle.fill")
+                                            .font(.system(size: 20))
+                                            .foregroundStyle(Theme.goldDeep)
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(Theme.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Theme.border, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(exists)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
+                }
+            }
+        }
     }
 }

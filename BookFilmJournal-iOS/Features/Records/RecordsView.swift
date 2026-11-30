@@ -15,6 +15,7 @@ struct RecordsView: View {
     @State private var showSearch = false
     @State private var showSync = false
     @State private var showMonthPicker = false
+    @State private var planRecord: MediaRecord?
     @State private var toast: String?
 
     private var year: Int? {
@@ -44,13 +45,7 @@ struct RecordsView: View {
         PageScaffoldNoScroll {
             header
         } content: {
-            ZStack {
-                ForEach(MediaType.allCases) { itemMedia in
-                    ForEach(RecordStatus.allCases) { itemStatus in
-                        recordScroll(media: itemMedia, status: itemStatus)
-                    }
-                }
-            }
+            recordScroll(media: media, status: status)
         }
         .toast(message: $toast)
         .sheet(item: $detailRecord) { record in
@@ -75,6 +70,12 @@ struct RecordsView: View {
         .sheet(isPresented: $showMonthPicker) {
             MonthJumpSheet(months: availableMonths) { month in
                 jumpTarget = monthJumpID(month)
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $planRecord) { record in
+            AddToPlanSheet(record: record) {
+                toast = L10n.Plan.addedToPlan
             }
             .presentationDetents([.medium, .large])
         }
@@ -165,61 +166,51 @@ struct RecordsView: View {
         let isActive = media == itemMedia && status == itemStatus
         let layerKey = "\(itemMedia.rawValue)-\(itemStatus.rawValue)"
         ScrollViewReader { proxy in
-            List {
-                Color.clear
-                    .frame(height: 1)
-                    .id("records-top")
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    Color.clear
+                        .frame(height: 1)
+                        .id("records-top")
 
-                if items.isEmpty {
-                    EmptyStateView(
-                        icon: itemMedia.icon,
-                        title: L10n.Records.emptyTitle(itemMedia.recordTitle),
-                        detail: L10n.Records.emptyDetail
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                } else {
-                    ForEach(Array(itemGroups.enumerated()), id: \.element.date) { index, group in
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(group.title)
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(Theme.text2)
-                                Spacer()
-                                Text("\(group.items.count) \(itemMedia.noun)")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Theme.text4)
-                            }
-                            .padding(.horizontal, 2)
-                            PosterWallGrid {
-                                ForEach(group.items) { record in
-                                    PosterCardView(
-                                        record: record,
-                                        onTap: { detailRecord = record }
-                                    )
-                                    .id(record.id.uuidString)
+                    if items.isEmpty {
+                        EmptyStateView(
+                            icon: itemMedia.icon,
+                            title: L10n.Records.emptyTitle(itemMedia.recordTitle),
+                            detail: L10n.Records.emptyDetail
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .padding(.horizontal, 16)
+                    } else {
+                        ForEach(Array(itemGroups.enumerated()), id: \.element.date) { index, group in
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(group.title)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(Theme.text2)
+                                    Spacer()
+                                    Text("\(group.items.count) \(itemMedia.noun)")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Theme.text4)
                                 }
+                                .padding(.horizontal, 2)
+                                PosterWallGrid(
+                                    records: group.items,
+                                    onTap: { record in detailRecord = record },
+                                    onAddToPlan: itemStatus == .wish ? { record in planRecord = record } : nil
+                                )
                             }
+                            .id(monthAnchorID(groups: itemGroups, index: index, date: group.date))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
                         }
-                        .id(monthAnchorID(groups: itemGroups, index: index, date: group.date))
-                        .listRowInsets(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
                     }
                 }
+                .padding(.top, 4)
+                .padding(.bottom, 82)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
             .background(Theme.bg)
-            .environment(\.defaultMinListRowHeight, 1)
-            .contentMargins(.top, 4, for: .scrollContent)
-            .contentMargins(.bottom, 82, for: .scrollContent)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y > 260
             } action: { _, scrolled in
@@ -262,6 +253,7 @@ struct RecordsView: View {
                 }
             }
         }
+        .id(layerKey)
         .opacity(isActive ? 1 : 0)
         .allowsHitTesting(isActive)
         .disabled(!isActive)
@@ -365,6 +357,114 @@ struct MonthJumpSheet: View {
                 }
             }
             .padding(.horizontal, 16)
+        }
+    }
+}
+
+
+private struct AddToPlanSheet: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let record: MediaRecord
+    var onAdded: () -> Void
+
+    private var folders: [PlanFolder] {
+        store.activePlanFolders.filter { $0.mediaType == record.mediaType }
+    }
+
+    var body: some View {
+        SheetScaffold {
+            VStack(spacing: 0) {
+                SheetGrabber()
+                SheetHeader(
+                    title: L10n.Plan.choosePlan,
+                    leftTitle: L10n.Common.close,
+                    onLeft: { dismiss() }
+                )
+            }
+        } content: {
+            if folders.isEmpty {
+                EmptyStateView(
+                    icon: "folder",
+                    title: L10n.Plan.noPlanFolders,
+                    detail: L10n.Plan.createPlanHint
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.top, 36)
+            } else {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach(folders) { folder in
+                            let exists = store.planItems.contains {
+                                $0.folderID == folder.id
+                                    && $0.mediaType == record.mediaType
+                                    && $0.subjectID == record.subjectID
+                                    && $0.deletedAt == nil
+                            }
+                            Button {
+                                guard !exists else { return }
+                                store.addPlanItem(
+                                    PlanItem(
+                                        folderID: folder.id,
+                                        mediaType: record.mediaType,
+                                        title: record.title,
+                                        subjectID: record.subjectID,
+                                        isRead: record.status == .done,
+                                        art: record.art,
+                                        statsText: record.statsText,
+                                        position: store.planItems(for: folder.id).count,
+                                        coverURL: record.coverURL,
+                                        releaseDate: record.releaseDate,
+                                        pages: record.pages,
+                                        wordCount: record.wordCount,
+                                        durationMinutes: record.durationMinutes
+                                    )
+                                )
+                                onAdded()
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: folder.mediaType == .movie ? "film" : "book.closed")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(Theme.gold)
+                                        .frame(width: 34, height: 34)
+                                        .background(Theme.goldSoft)
+                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(folder.title)
+                                            .font(.appBody)
+                                            .fontWeight(.semibold)
+                                            .foregroundStyle(Theme.text)
+                                        Text("\(folder.itemCount) \(record.mediaType.noun) · \(folder.readCount) \(record.mediaType.doneLabel)")
+                                            .font(.appCaption)
+                                            .foregroundStyle(Theme.text3)
+                                    }
+                                    Spacer()
+                                    if exists {
+                                        Text(L10n.Plan.alreadyInPlan)
+                                            .font(.appCaption)
+                                            .foregroundStyle(Theme.text3)
+                                    } else {
+                                        Image(systemName: "plus.circle.fill")
+                                            .font(.system(size: 20))
+                                            .foregroundStyle(Theme.goldDeep)
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(Theme.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Theme.border, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(exists)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
+                }
+            }
         }
     }
 }

@@ -336,7 +336,15 @@ final class LibraryStore {
             $0.mediaType == record.mediaType && $0.subjectID == record.subjectID && $0.status == record.status
         }
         if purgedRecords.count != oldCount { save() }
-        records.insert(record, at: 0)
+        var value = record
+        if value.wordCount != nil, value.wordCountUpdatedAt == nil {
+            value.wordCountUpdatedAt = Date()
+        }
+        if value.durationMinutes != nil, value.durationUpdatedAt == nil {
+            value.durationUpdatedAt = Date()
+        }
+        records.insert(value, at: 0)
+        propagateRecordStats(value)
         syncDoulistReadStatesFromRecords()
         syncPlanItemsFromSources()
         save()
@@ -345,12 +353,23 @@ final class LibraryStore {
     func updateRecord(_ record: MediaRecord) {
         guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
         let old = records[index]
-        records[index] = record
+        var value = record
+        if value.wordCount != old.wordCount {
+            value.wordCountUpdatedAt = value.wordCountUpdatedAt ?? Date()
+        } else if value.wordCountUpdatedAt == nil {
+            value.wordCountUpdatedAt = old.wordCountUpdatedAt
+        }
+        if value.durationMinutes != old.durationMinutes {
+            value.durationUpdatedAt = value.durationUpdatedAt ?? Date()
+        } else if value.durationUpdatedAt == nil {
+            value.durationUpdatedAt = old.durationUpdatedAt
+        }
+        records[index] = value
         if old.subjectID != record.subjectID, !old.subjectID.isEmpty {
             ignoreSubject(media: old.mediaType, subjectID: old.subjectID)
             unignoreSubject(media: record.mediaType, subjectID: record.subjectID)
         }
-        refreshPlanItemStats(subjectID: record.subjectID, mediaType: record.mediaType, statsText: record.statsText)
+        propagateRecordStats(value)
         syncDoulistReadStatesFromRecords()
         syncPlanItemsFromSources()
         save()
@@ -460,6 +479,91 @@ final class LibraryStore {
         }
     }
 
+    private func propagateRecordStats(_ record: MediaRecord) {
+        let targetTitle = record.mediaType == .book ? normalizedBookTitle(record.title) : ""
+        let nowStamp = record.wordCountUpdatedAt
+        for index in doulistItems.indices {
+            let item = doulistItems[index]
+            guard item.mediaType == record.mediaType else { continue }
+            let matches = item.subjectID == record.subjectID
+                || (record.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle(item.title) == targetTitle)
+            guard matches else { continue }
+            if let pages = record.pages { doulistItems[index].pages = pages }
+            if let duration = record.durationMinutes {
+                let oldStamp = doulistItems[index].durationUpdatedAt ?? .distantPast
+                if doulistItems[index].durationMinutes == nil || (record.durationUpdatedAt ?? .distantPast) >= oldStamp {
+                    doulistItems[index].durationMinutes = duration
+                    doulistItems[index].durationUpdatedAt = record.durationUpdatedAt ?? Date()
+                }
+            }
+            if let words = record.wordCount {
+                let oldStamp = item.wordCountUpdatedAt ?? .distantPast
+                if item.wordCount == nil || (nowStamp ?? .distantPast) >= oldStamp {
+                    doulistItems[index].wordCount = words
+                    doulistItems[index].wordCountUpdatedAt = nowStamp ?? Date()
+                }
+            }
+            if let release = record.releaseDate { doulistItems[index].releaseDate = release }
+            if let year = record.year { doulistItems[index].year = year }
+            if let cover = record.coverURL, doulistItems[index].coverURL == nil { doulistItems[index].coverURL = cover }
+        }
+        for index in planItems.indices where planItems[index].deletedAt == nil {
+            let item = planItems[index]
+            guard item.mediaType == record.mediaType else { continue }
+            let matches = item.subjectID == record.subjectID
+                || (record.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle(item.title) == targetTitle)
+            guard matches else { continue }
+            let recordStamp = max(record.wordCountUpdatedAt ?? .distantPast, record.durationUpdatedAt ?? .distantPast)
+            let planStamp = planItems[index].statsUpdatedAt ?? .distantPast
+            guard planItems[index].statsUpdatedAt == nil || recordStamp > planStamp else { continue }
+            if let pages = record.pages { planItems[index].pages = pages }
+            if let duration = record.durationMinutes { planItems[index].durationMinutes = duration }
+            if let words = record.wordCount { planItems[index].wordCount = words }
+            planItems[index].statsText = record.statsText
+            if let cover = record.coverURL, planItems[index].coverURL == nil { planItems[index].coverURL = cover }
+            if let release = record.releaseDate { planItems[index].releaseDate = release }
+        }
+    }
+
+    private func propagateDoulistStats(_ item: DoulistItem) {
+        let targetTitle = item.mediaType == .book ? normalizedBookTitle(item.title) : ""
+        for index in records.indices {
+            let record = records[index]
+            guard !record.isDeleted, record.isHidden != true, record.mediaType == item.mediaType else { continue }
+            let matches = record.subjectID == item.subjectID
+                || (item.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle(record.title) == targetTitle)
+            guard matches else { continue }
+            if let pages = item.pages, record.pages == nil { records[index].pages = pages; records[index].isLocalEdited = true }
+            if let duration = item.durationMinutes {
+                let oldStamp = record.durationUpdatedAt ?? .distantPast
+                if record.durationMinutes == nil || (item.durationUpdatedAt ?? .distantPast) >= oldStamp {
+                    records[index].durationMinutes = duration
+                    records[index].durationUpdatedAt = item.durationUpdatedAt ?? Date()
+                    records[index].isLocalEdited = true
+                }
+            }
+            if let words = item.wordCount {
+                let oldStamp = record.wordCountUpdatedAt ?? .distantPast
+                if record.wordCount == nil || (item.wordCountUpdatedAt ?? .distantPast) >= oldStamp {
+                    records[index].wordCount = words
+                    records[index].wordCountUpdatedAt = item.wordCountUpdatedAt ?? Date()
+                    records[index].isLocalEdited = true
+                }
+            }
+        }
+        for index in planItems.indices where planItems[index].deletedAt == nil {
+            let plan = planItems[index]
+            guard plan.mediaType == item.mediaType else { continue }
+            let matches = plan.subjectID == item.subjectID
+                || (item.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle(plan.title) == targetTitle)
+            guard matches, plan.statsUpdatedAt == nil else { continue }
+            planItems[index].pages = item.pages
+            planItems[index].wordCount = item.wordCount
+            planItems[index].durationMinutes = item.durationMinutes
+            planItems[index].statsText = item.statsText
+        }
+    }
+
     func syncPlanItemsFromSources() {
         var changed = false
         var foldersToRefresh: Set<UUID> = []
@@ -501,14 +605,28 @@ final class LibraryStore {
                 foldersToRefresh.insert(planItems[index].folderID)
                 changed = true
             }
-            if let source = doulist?.statsText ?? record?.statsText,
+            if planItems[index].statsUpdatedAt == nil,
+               let source = doulist?.statsText ?? record?.statsText,
                planItems[index].statsText.isEmpty
                     || planItems[index].statsText.contains("未设置")
-                    || planItems[index].statsText.contains("未统计") {
+                    || planItems[index].statsText.contains("未统计")
+                    || planItems[index].statsText != source {
                 if planItems[index].statsText != source {
                     planItems[index].statsText = source
                     changed = true
                 }
+            }
+            if planItems[index].pages == nil {
+                planItems[index].pages = doulist?.pages ?? record?.pages
+                if planItems[index].pages != nil { changed = true }
+            }
+            if planItems[index].wordCount == nil {
+                planItems[index].wordCount = doulist?.wordCount ?? record?.wordCount
+                if planItems[index].wordCount != nil { changed = true }
+            }
+            if planItems[index].durationMinutes == nil {
+                planItems[index].durationMinutes = doulist?.durationMinutes ?? record?.durationMinutes
+                if planItems[index].durationMinutes != nil { changed = true }
             }
             if planItems[index].coverURL == nil, let cover = doulist?.coverURL ?? record?.coverURL {
                 planItems[index].coverURL = cover
@@ -549,9 +667,122 @@ final class LibraryStore {
         guard let index = planItems.firstIndex(where: { $0.id == id }) else { return }
         planItems[index].isRead.toggle()
         planItems[index].isReadEdited = true
-        updatePlanCounts(folderID: planItems[index].folderID)
+        let item = planItems[index]
+        propagatePlanReadState(item)
+        updatePlanCounts(folderID: item.folderID)
         ensureShadowRecords()
         save()
+    }
+
+    func updatePlanItemStats(id: UUID, pages: Int?, wordCount: Int?, durationMinutes: Int?) {
+        guard let index = planItems.firstIndex(where: { $0.id == id }) else { return }
+        let item = planItems[index]
+        if let pages { planItems[index].pages = pages }
+        if let wordCount { planItems[index].wordCount = wordCount }
+        if let durationMinutes { planItems[index].durationMinutes = durationMinutes }
+        planItems[index].statsUpdatedAt = Date()
+        let now = Date()
+        let targetTitle = item.mediaType == .book ? normalizedBookTitle(item.title) : ""
+        var foundSource = false
+        for recordIndex in records.indices {
+            let record = records[recordIndex]
+            guard !record.isDeleted, record.isHidden != true, record.mediaType == item.mediaType else { continue }
+            let matches = record.subjectID == item.subjectID
+                || (item.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle(record.title) == targetTitle)
+            guard matches else { continue }
+            foundSource = true
+            if let pages { records[recordIndex].pages = pages }
+            if let wordCount {
+                if records[recordIndex].wordCount != wordCount {
+                    records[recordIndex].wordCountUpdatedAt = now
+                }
+                records[recordIndex].wordCount = wordCount
+            }
+            if let durationMinutes {
+                if records[recordIndex].durationMinutes != durationMinutes {
+                    records[recordIndex].durationUpdatedAt = now
+                }
+                records[recordIndex].durationMinutes = durationMinutes
+            }
+            records[recordIndex].isLocalEdited = true
+            planItems[index].statsText = records[recordIndex].statsText
+        }
+        for doulistIndex in doulistItems.indices {
+            let doulistItem = doulistItems[doulistIndex]
+            guard doulistItem.mediaType == item.mediaType else { continue }
+            let matches = doulistItem.subjectID == item.subjectID
+                || (item.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle(doulistItem.title) == targetTitle)
+            guard matches else { continue }
+            foundSource = true
+            if let pages { doulistItems[doulistIndex].pages = pages }
+            if let wordCount {
+                if doulistItems[doulistIndex].wordCount != wordCount {
+                    doulistItems[doulistIndex].wordCountUpdatedAt = now
+                }
+                doulistItems[doulistIndex].wordCount = wordCount
+            }
+            if let durationMinutes {
+                if doulistItems[doulistIndex].durationMinutes != durationMinutes {
+                    doulistItems[doulistIndex].durationUpdatedAt = now
+                }
+                doulistItems[doulistIndex].durationMinutes = durationMinutes
+            }
+            planItems[index].statsText = doulistItems[doulistIndex].statsText
+        }
+        if !foundSource {
+            planItems[index].statsText = planStatsText(media: item.mediaType, pages: planItems[index].pages, wordCount: planItems[index].wordCount, durationMinutes: planItems[index].durationMinutes)
+        }
+        ensureShadowRecords()
+        save()
+    }
+
+    private func propagatePlanReadState(_ item: PlanItem) {
+        let targetTitle = item.mediaType == .book ? normalizedBookTitle(item.title) : ""
+        let status: RecordStatus = item.isRead ? .done : .wish
+        if let recordIndex = records.firstIndex(where: {
+            !$0.isDeleted
+                && $0.isHidden != true
+                && $0.mediaType == item.mediaType
+                && ($0.subjectID == item.subjectID
+                    || (item.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle($0.title) == targetTitle))
+        }) {
+            if records[recordIndex].status != status {
+                records[recordIndex].status = status
+                records[recordIndex].isLocalEdited = true
+            }
+        }
+        for index in doulistItems.indices {
+            let doulistItem = doulistItems[index]
+            guard doulistItem.mediaType == item.mediaType else { continue }
+            let matches = doulistItem.subjectID == item.subjectID
+                || (item.mediaType == .book && !targetTitle.isEmpty && normalizedBookTitle(doulistItem.title) == targetTitle)
+            guard matches else { continue }
+            doulistItems[index].isRead = item.isRead
+            doulistItems[index].isReadEdited = true
+        }
+        for index in doulists.indices {
+            let readCount = doulistItems.filter { $0.doulistID == doulists[index].id && $0.isRead }.count
+            if doulists[index].readCount != readCount {
+                doulists[index].readCount = readCount
+            }
+        }
+    }
+
+    private func planStatsText(media: MediaType, pages: Int?, wordCount: Int?, durationMinutes: Int?) -> String {
+        if media == .movie {
+            guard let durationMinutes, durationMinutes > 0 else { return L10n.Stats.durationUnset }
+            let hours = durationMinutes / 60
+            let minutes = durationMinutes % 60
+            if hours > 0 && minutes > 0 { return L10n.Stats.hoursMinutes(String(hours), String(minutes)) }
+            if hours > 0 { return L10n.Stats.hours(String(hours)) }
+            return L10n.Stats.minutes(String(minutes))
+        }
+        var parts: [String] = []
+        if let pages, pages > 0 { parts.append(L10n.Stats.pages(String(pages))) }
+        if let wordCount, wordCount > 0 {
+            parts.append(L10n.Stats.tenThousandFormat(Double(wordCount) / 10_000))
+        }
+        return parts.isEmpty ? L10n.Stats.pagesWordsUnset : parts.joined(separator: " · ")
     }
 
     func deletePlanItem(id: UUID) {
@@ -573,6 +804,17 @@ final class LibraryStore {
         planItems.removeAll { $0.id == id }
         updatePlanCounts(folderID: item.folderID)
         save()
+    }
+
+    @discardableResult
+    func movePlanFolder(id: UUID, before targetID: UUID) -> Bool {
+        guard id != targetID,
+              let from = planFolders.firstIndex(where: { $0.id == id }),
+              let to = planFolders.firstIndex(where: { $0.id == targetID }) else { return false }
+        let value = planFolders.remove(at: from)
+        planFolders.insert(value, at: max(0, min(to, planFolders.count)))
+        save()
+        return true
     }
 
     func addPlanFolder(_ folder: PlanFolder) {
@@ -829,9 +1071,21 @@ final class LibraryStore {
 
     func updateDoulistItem(_ item: DoulistItem) {
         guard let index = doulistItems.firstIndex(where: { $0.id == item.id }) else { return }
-        doulistItems[index] = item
+        let old = doulistItems[index]
+        var value = item
+        if value.wordCount != old.wordCount {
+            value.wordCountUpdatedAt = value.wordCountUpdatedAt ?? Date()
+        } else if value.wordCountUpdatedAt == nil {
+            value.wordCountUpdatedAt = old.wordCountUpdatedAt
+        }
+        if value.durationMinutes != old.durationMinutes {
+            value.durationUpdatedAt = value.durationUpdatedAt ?? Date()
+        } else if value.durationUpdatedAt == nil {
+            value.durationUpdatedAt = old.durationUpdatedAt
+        }
+        doulistItems[index] = value
+        propagateDoulistStats(value)
         ensureShadowRecords()
-        refreshPlanItemStats(subjectID: item.subjectID, mediaType: item.mediaType, statsText: item.statsText)
         syncPlanItemsFromSources()
         save()
     }
