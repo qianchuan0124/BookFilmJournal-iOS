@@ -651,6 +651,7 @@ struct AppTabBar: View {
                     .padding(.top, 7)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("tab-\(tab.rawValue)")
             }
         }
         .frame(height: 58)
@@ -670,18 +671,22 @@ struct PosterWallGrid: View {
     var onTap: (MediaRecord) -> Void
     var onAddToPlan: ((MediaRecord) -> Void)? = nil
 
-    private var rows: [[MediaRecord]] {
+    private struct PosterRow: Identifiable {
+        let records: [MediaRecord]
+        var id: String { records.map(\.id.uuidString).joined(separator: "|") }
+    }
+
+    private var rows: [PosterRow] {
         stride(from: 0, to: records.count, by: 3).map {
-            Array(records[$0..<min($0 + 3, records.count)])
+            PosterRow(records: Array(records[$0..<min($0 + 3, records.count)]))
         }
     }
 
     var body: some View {
         VStack(spacing: 14) {
-            ForEach(0..<rows.count, id: \.self) { rowIndex in
-                let row = rows[rowIndex]
+            ForEach(rows) { row in
                 HStack(alignment: .top, spacing: 10) {
-                    ForEach(row) { record in
+                    ForEach(row.records) { record in
                         PosterCardView(record: record, onTap: { onTap(record) })
                             .equatable()
                             .frame(maxWidth: .infinity)
@@ -695,7 +700,7 @@ struct PosterWallGrid: View {
                                 }
                             }
                     }
-                    ForEach(0..<max(0, 3 - row.count), id: \.self) { _ in
+                    ForEach(0..<max(0, 3 - row.records.count), id: \.self) { _ in
                         Color.clear
                             .frame(maxWidth: .infinity)
                     }

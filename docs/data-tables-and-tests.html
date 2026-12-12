@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书影记录 iOS 数据结构与单元测试</title>
+<style>
+ :root { --bg:#0f1419; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#58a6ff; --green:#7ee787; --yellow:#e3b341; --red:#ff9c94; }
+ * { box-sizing:border-box; }
+ body { margin:0; padding:28px 20px 80px; background:var(--bg); color:var(--text);
+   font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif; }
+ .wrap { max-width:1180px; margin:0 auto; }
+ h1 { font-size:26px; margin:0 0 5px; letter-spacing:.2px; }
+ .sub { color:var(--muted); margin:0 0 20px; font-size:13.5px; }
+ h2 { font-size:19px; margin:30px 0 12px; padding-bottom:8px; border-bottom:1px solid var(--border); }
+ h3 { font-size:15px; margin:20px 0 8px; }
+ p { margin:7px 0; }
+ .muted { color:var(--muted); }
+ .mono, code, pre { font-family:"SF Mono",Menlo,Consolas,monospace; }
+ code { background:#1c2128; padding:1px 5px; border-radius:4px; color:#a5d6ff; font-size:12.5px; }
+ pre { background:#0b0f14; border:1px solid var(--border); border-radius:8px; padding:12px 14px;
+   overflow-x:auto; font-size:12.5px; line-height:1.55; }
+ .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:15px 17px; margin:10px 0; }
+ .note { border-left:3px solid #d29922; padding:8px 12px; background:rgba(210,153,34,.08);
+   border-radius:0 6px 6px 0; font-size:13.5px; margin:10px 0; }
+ .note.safe { border-left-color:#2ea043; background:rgba(46,160,67,.08); }
+ .danger { border-left-color:#f85149; background:rgba(248,81,73,.08); }
+ table { width:100%; border-collapse:collapse; font-size:13.2px; }
+ th { text-align:left; background:#1c2128; color:var(--muted); font-weight:600; padding:8px 10px;
+   border:1px solid var(--border); font-size:12.4px; }
+ td { padding:7px 10px; border:1px solid var(--border); vertical-align:top; }
+ tr:nth-child(even) td { background:rgba(255,255,255,.015); }
+ .tbl-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(520px,1fr)); gap:14px; }
+ @media (max-width:1100px) { .tbl-grid { grid-template-columns:1fr; } }
+ .group-h { grid-column:1/-1; display:flex; align-items:center; gap:8px; margin:18px 0 0; font-size:16.5px; font-weight:600; }
+ .group-h:first-child { margin-top:0; }
+ .group-h .dot-badge { width:9px; height:9px; border-radius:50%; flex:none; }
+ .group-count { font-size:11.5px; font-weight:500; color:var(--muted); border:1px solid var(--border); border-radius:10px; padding:1px 8px; margin-left:4px; }
+ .group-desc { grid-column:1/-1; color:var(--muted); font-size:12.5px; margin:-6px 0 2px 17px; }
+ .tbl-card { background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+ .tbl-head { display:flex; align-items:baseline; gap:10px; padding:10px 14px; border-bottom:1px solid var(--border); background:#1a2029; }
+ .tbl-name { font-weight:700; font-size:14px; font-family:"SF Mono",Menlo,monospace; color:#a5d6ff; }
+ .tbl-purpose { font-size:12px; color:var(--muted); margin-left:auto; text-align:right; }
+ .tbl-card table { font-size:12.4px; }
+ .tbl-card th { padding:6px 10px; font-size:11.8px; }
+ .tbl-card td { padding:5px 10px; vertical-align:top; }
+ .tbl-card tr.pk td { background:rgba(88,166,255,.08); }
+ .tbl-foot { margin-top:auto; padding:8px 14px; border-top:1px dashed var(--border); font-size:12px; color:var(--muted); display:grid; gap:3px; }
+ .tbl-foot b { color:var(--text); font-weight:600; margin-right:6px; }
+ .pk-tag { display:inline-block; font-size:9.5px; font-weight:700; color:#58a6ff; border:1px solid #2f81f7;
+   background:rgba(47,129,247,.14); border-radius:4px; padding:0 4px; margin-left:6px; vertical-align:1px; }
+ .id-tag { display:inline-block; font-size:9.5px; font-weight:700; color:#7ee787; border:1px solid #2ea043;
+   background:rgba(46,160,67,.14); border-radius:4px; padding:0 4px; margin-left:6px; vertical-align:1px; }
+ .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11.5px; font-weight:700;
+   color:#0d1117; font-family:"SF Mono",Menlo,monospace; }
+ .tag.blue { background:#58a6ff; } .tag.green { background:#7ee787; } .tag.yellow { background:#e3b341; }
+ .tag.red { background:#ff9c94; } .tag.purple { background:#d2a8ff; }
+ .stat-row { display:flex; gap:12px; flex-wrap:wrap; }
+ .stat { flex:1 1 150px; background:#1c2128; border:1px solid var(--border); border-radius:8px; padding:11px 14px; }
+ .stat b { display:block; font-size:24px; line-height:1.2; color:#58a6ff; font-family:"SF Mono",Menlo,monospace; }
+ .stat span { color:var(--muted); font-size:12px; }
+ .flow { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px; margin:10px 0; }
+ .rel-card { background:var(--card); border:1px solid var(--border); border-left:3px solid #58a6ff; border-radius:8px; padding:11px 14px; }
+ .rel-title { font-size:13px; font-weight:700; margin-bottom:5px; color:#a5d6ff; font-family:"SF Mono",Menlo,monospace; }
+ .rel-body { color:var(--muted); font-size:12.5px; line-height:1.7; }
+ .rel-body strong { color:var(--text); }
+ .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+ .chip { display:inline-block; padding:1px 7px; border-radius:5px; font-size:11px; border:1px solid var(--border); color:var(--muted); }
+ .chip.io { color:#8fb8ff; border-color:#1f6feb; } .chip.desktop { color:#f0b37e; border-color:#db6d28; }
+ .tabs { display:flex; gap:6px; border-bottom:1px solid var(--border); margin:18px 0 0; overflow-x:auto; }
+ .tabs button { background:transparent; border:1px solid transparent; border-bottom:none; color:var(--muted);
+   padding:10px 16px; font-size:13.5px; cursor:pointer; border-radius:8px 8px 0 0; font-family:inherit; white-space:nowrap; }
+ .tabs button:hover { color:var(--text); background:rgba(255,255,255,.03); }
+ .tabs button.active { color:var(--text); background:var(--card); border-color:var(--border); font-weight:600; }
+ .panel { display:none; } .panel.active { display:block; }
+ .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+ @media (max-width:900px) { .two { grid-template-columns:1fr; } }
+ .kv { display:grid; grid-template-columns:150px 1fr; gap:0; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+ .kv > div { padding:7px 10px; border-bottom:1px solid var(--border); font-size:12.8px; }
+ .kv > div:nth-child(odd) { background:#1c2128; color:var(--muted); }
+ .kv > div:nth-last-child(-n+2) { border-bottom:none; }
+ .small { font-size:12px; }
+ .status { display:inline-block; margin-top:8px; padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:700; letter-spacing:.2px; }
+ .status.auto { color:#7ee787; background:rgba(46,160,67,.14); border:1px solid #2ea043; }
+ .status.build { color:#d2a8ff; background:rgba(163,113,247,.14); border:1px solid #a371f7; }
+ .status.manual { color:#e3b341; background:rgba(227,179,65,.12); border:1px solid #9e6a03; }
+ .test-time { display:inline-block; margin:8px 0 0 6px; padding:1px 7px; border-radius:999px; font-size:10.5px;
+   color:#8b949e; background:#1c2128; border:1px solid var(--border); font-family:"SF Mono",Menlo,monospace; }
+ .case-detail { margin-top:9px; padding:8px 10px; border-left:2px solid #30363d; border-radius:0 5px 5px 0;
+   background:#0f1419; color:#c9d1d9; font-size:12.2px; line-height:1.65; }
+ .case-detail p { margin:3px 0; }
+ .case-detail b { color:#e6edf3; font-weight:600; }
+ .case-detail ul { margin:4px 0 0 16px; padding:0; }
+ .case-detail li { margin:2px 0; }
+ .issue-card .rel-title { margin-bottom:6px; }
+ .issue-card .rel-body { line-height:1.65; }
+ @media (max-width:640px) {
+   body { padding:18px 12px 60px; }
+   .kv { grid-template-columns:1fr; }
+   .kv > div:nth-child(odd) { border-bottom:none; padding-bottom:2px; }
+   .kv > div:nth-child(even) { padding-top:2px; }
+ }
+
+ .recent-tests { margin:16px 0 2px; }
+ .recent-head { display:flex; align-items:baseline; gap:9px; flex-wrap:wrap; margin-bottom:8px; }
+ .recent-head b { font-size:14px; }
+ .recent-head span { color:var(--muted); font-size:11.5px; }
+ .recent-grid { display:flex; flex-wrap:wrap; gap:8px; }
+ .recent-item { display:inline-flex; align-items:center; gap:7px; max-width:100%; text-decoration:none;
+   color:var(--text); background:#1c2128; border:1px solid var(--border); border-radius:999px; padding:7px 13px; }
+ .recent-item:hover { border-color:#2f81f7; background:#202834; }
+ .recent-name { display:block; font:11.5px/1.45 "SF Mono",Menlo,Consolas,monospace; color:#a5d6ff;
+   max-width:min(330px,55vw); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+ .recent-purpose { color:var(--muted); font-size:11px; white-space:nowrap; }
+ .jump-flash { animation:jumpflash 1.25s ease-out; }
+ @keyframes jumpflash { 0%,100%{box-shadow:none} 20%,70%{box-shadow:0 0 0 2px #58a6ff,0 0 20px rgba(88,166,255,.28)} }
+ .fab-top { position:fixed; right:22px; bottom:24px; z-index:20; width:44px; height:44px; border-radius:50%;
+   border:1px solid #2f81f7; background:#161b22; color:#a5d6ff; font-size:20px; line-height:1;
+   cursor:pointer; box-shadow:0 5px 18px rgba(0,0,0,.35); }
+ .fab-top:hover { background:#1f6feb; color:#fff; }
+ @media (max-width:640px) { .fab-top { right:14px; bottom:16px; } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+<h1>书影记录 iOS 数据结构与单元测试</h1>
+<p class="sub">本地 JSON 主库 · 桌面兼容 SQLite 快照 · iOS sidecar · 记录/豆列/计划一致性 · 单元测试用例 · 以当前工程代码为准</p>
+
+
+
+<div class="tabs">
+  <button type="button" class="active" onclick="show(0)">① 存储总览</button>
+  <button type="button" onclick="show(1)">② 数据结构</button>
+  <button type="button" onclick="show(2)">③ 关系与约束</button>
+  <button type="button" onclick="show(3)">④ 云快照表</button>
+  <button type="button" onclick="show(4)">⑤ 数据流</button>
+  <button type="button" onclick="show(5)">⑥ 单元测试</button>
+</div>
+
+<div class="panel active" id="p0">
+  <h2>存储分层</h2>
+  <div class="stat-row">
+    <div class="stat"><b>8</b><span>JSON 业务结构</span></div>
+    <div class="stat"><b>11</b><span>SQLite 快照表</span></div>
+    <div class="stat"><b>v1</b><span>本地快照 / sidecar 版本</span></div>
+  </div>
+
+  <div class="card">
+    <table>
+      <tr><th style="width:190px">层次</th><th style="width:330px">位置</th><th>职责</th></tr>
+      <tr><td><b>本地 JSON 主库</b></td><td class="mono">Library/Application Support/BookFilmJournal/library.json</td><td>记录、豆列、豆列条目、计划文件夹、计划条目、报告索引、忽略项和彻底删除墓碑的事实数据；写入使用原子替换</td></tr>
+      <tr><td><b>恢复前备份</b></td><td class="mono">Application Support/BookFilmJournal/backups/</td><td>云恢复前保存本机 JSON，最多保留 5 份，便于恢复失败时回退</td></tr>
+      <tr><td><b>封面缓存</b></td><td class="mono">Covers/ · CoversHighRes/</td><td>普通封面和高清封面；不属于快照正文，链接封面必要时以 base64 写入 sidecar</td></tr>
+      <tr><td><b>报告产物</b></td><td class="mono">Reports/</td><td>原生 ImageRenderer 生成的 PNG；报告索引保存在 <code>library.json</code>，不随云快照迁移</td></tr>
+      <tr><td><b>桌面兼容快照</b></td><td class="mono">&lt;用户目录&gt;/书影记录/douban_trace_*.db</td><td>按桌面 schema 导出的 SQLite 全量快照，用于云备份、桌面端互通和恢复</td></tr>
+      <tr><td><b>iOS 扩展 sidecar</b></td><td class="mono">douban_trace_*.db.ios.json</td><td>补充 SQLite schema 没有的展示字段、统计时间戳、封面和高清封面数据</td></tr>
+      <tr><td><b>本机状态</b></td><td class="mono">UserDefaults / Keychain / bookmark</td><td>同步目录、上次同步时间、自动备份开关、Cookie、报告缓存版本等；不写入业务快照</td></tr>
+    </table>
+  </div>
+
+  <h2>JSON 根结构</h2>
+  <div class="card">
+    <p><code>LibrarySnapshot</code> 是 <code>library.json</code> 的根对象，当前 <code>version = 1</code>。</p>
+    <table>
+      <tr><th style="width:230px">字段</th><th style="width:150px">类型</th><th>说明</th></tr>
+      <tr><td class="mono">version</td><td>Int</td><td>本地 JSON 版本；当前固定为 1，不兼容时保留不可读文件并跳过加载</td></tr>
+      <tr><td class="mono">records</td><td class="mono">[MediaRecord]</td><td>电影/书籍记录，包含已读、想看、隐藏影子和回收站软删除记录</td></tr>
+      <tr><td class="mono">doulists</td><td class="mono">[Doulist]</td><td>豆瓣豆列/收藏，含软删除的回收站豆列</td></tr>
+      <tr><td class="mono">doulistItems</td><td class="mono">[DoulistItem]</td><td>豆列条目，按数组顺序保存本地排序</td></tr>
+      <tr><td class="mono">planFolders</td><td class="mono">[PlanFolder]</td><td>计划文件夹，按数组顺序保存首页排序</td></tr>
+      <tr><td class="mono">planItems</td><td class="mono">[PlanItem]</td><td>计划条目，<code>position</code> 保存文件夹内顺序</td></tr>
+      <tr><td class="mono">reports</td><td class="mono">[GeneratedReport]</td><td>报告索引；PNG 文件在 Reports 目录，不写入云快照</td></tr>
+      <tr><td class="mono">ignoredSubjects</td><td class="mono">[IgnoredSubject]</td><td>换源后的旧豆瓣条目抑制表</td></tr>
+      <tr><td class="mono">purgedRecords</td><td class="mono">[PurgedRecord]</td><td>彻底删除墓碑，防止同步/Excel 把记录加回来</td></tr>
+    </table>
+    <div class="note"><b>日期编码</b>：Codable 默认把 <code>Date</code> 编码为 2001-01-01 UTC 起的秒数；SQLite sidecar 读取时兼容 ISO8601。</div>
+  </div>
+
+  <h2>一句话口径</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:170px">口径</th><th>结论</th></tr>
+      <tr><td><b>本地事实源</b></td><td><code>library.json</code> 是唯一业务事实源；SQLite 只是导出/恢复投影，不参与日常编辑。</td></tr>
+      <tr><td><b>记录身份</b></td><td>按 <code>(mediaType, subjectID, status)</code> 识别；书籍允许按归一化标题兜底匹配。</td></tr>
+      <tr><td><b>列表身份</b></td><td>豆列按豆瓣 ID 优先，计划文件夹按媒体+标题，计划条目按文件夹+媒体+subjectID。</td></tr>
+      <tr><td><b>删除</b></td><td>记录/豆列/计划条目使用 <code>deletedAt</code> 软删除；彻底删除写 <code>purgedRecords</code> 墓碑。</td></tr>
+      <tr><td><b>已读</b></td><td>记录是已读事实源；豆列/计划的 <code>isReadEdited</code> 表示用户手动覆盖，否则由记录或标题匹配推导。</td></tr>
+      <tr><td><b>统计</b></td><td>页数/字数/时长分别带更新时间；较新的修改优先，避免旧同步覆盖新统计。</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="panel" id="p1">
+  <h2>枚举类型</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:190px">枚举</th><th style="width:250px">取值</th><th>用途</th></tr>
+      <tr><td class="mono">MediaType</td><td class="mono">movie · book</td><td>电影/书籍，决定文案、图标和统计单位</td></tr>
+      <tr><td class="mono">RecordStatus</td><td class="mono">done · wish</td><td>已看/已读、想看/想读</td></tr>
+      <tr><td class="mono">DeleteSource</td><td class="mono">user · sync</td><td>手动删除或豆瓣同步移除；决定回收站来源和清理策略</td></tr>
+      <tr><td class="mono">PosterArt</td><td class="mono">war · stage · space · road · dunes · mountains · sea · bokeh · forest · city · nebula · anime · volcano · bookCream · bookViolet · bookSand · bookIvory · bookCharcoal · bookSage · bookTeal</td><td>无封面时的内置海报风格；书籍系列使用浅色底</td></tr>
+      <tr><td class="mono">CoverSource</td><td class="mono">douban · builtin · link</td><td>封面来源，决定是否使用远端 URL 或本地自定义封面</td></tr>
+      <tr><td class="mono">ReportScope</td><td class="mono">month · year · custom · all</td><td>报告时间范围和标题</td></tr>
+    </table>
+  </div>
+
+  <h2>核心结构字段</h2>
+  <p class="muted">字段名与 <code>Models.swift</code> 一致；<code>?</code> 表示 Swift Optional，未标默认值的数组/对象由初始化保证。</p>
+
+  <div class="tbl-grid">
+    <div class="group-h"><span class="dot-badge" style="background:#2ea043"></span><span>记录</span><span class="group-count">1 个结构</span></div>
+    <div class="group-desc">电影/书籍的统一记录模型；记录页、详情、报告、搜索和云快照的根源数据。</div>
+    <div class="tbl-card">
+      <div class="tbl-head"><span class="tbl-name">MediaRecord</span><span class="tbl-purpose">记录主表 · records</span></div>
+      <table>
+        <tr><th style="width:150px">字段</th><th style="width:105px">类型</th><th style="width:85px">可选</th><th>说明</th></tr>
+        <tr class="pk"><td class="mono">id <span class="id-tag">ID</span></td><td>UUID</td><td>否</td><td>本地稳定身份；用于 ForEach、编辑定位和软删除</td></tr>
+        <tr><td class="mono">mediaType</td><td>MediaType</td><td>否</td><td>movie/book</td></tr>
+        <tr><td class="mono">status</td><td>RecordStatus</td><td>否</td><td>done/wish；同一 subject 可有不同状态记录</td></tr>
+        <tr><td class="mono">title</td><td>String</td><td>否</td><td>显示标题；书籍按归一化标题做版本匹配</td></tr>
+        <tr><td class="mono">subjectID</td><td>String</td><td>否</td><td>豆瓣 subject ID；本地记录可为 <code>manual-*</code></td></tr>
+        <tr><td class="mono">doubanURL</td><td>String?</td><td>是</td><td>豆瓣详情页 URL</td></tr>
+        <tr><td class="mono">coverURL</td><td>String?</td><td>是</td><td>豆瓣封面地址</td></tr>
+        <tr><td class="mono">localCover</td><td>Bool?</td><td>是</td><td>是否使用本地/内置封面</td></tr>
+        <tr><td class="mono">coverSource</td><td>CoverSource?</td><td>是</td><td>douban/builtin/link；决定封面解析</td></tr>
+        <tr><td class="mono">art</td><td>PosterArt</td><td>否</td><td>内置海报风格，封面加载失败时兜底</td></tr>
+        <tr><td class="mono">markedDate</td><td>Date</td><td>否</td><td>豆瓣标记时间</td></tr>
+        <tr><td class="mono">effectiveDate</td><td>Date</td><td>否</td><td>实际展示时间；可被本地编辑覆盖</td></tr>
+        <tr><td class="mono">rating</td><td>Int</td><td>否</td><td>0–5 星，0 表示未评分</td></tr>
+        <tr><td class="mono">comment</td><td>String</td><td>否</td><td>短评</td></tr>
+        <tr><td class="mono">intro</td><td>String</td><td>否</td><td>简介/长评片段</td></tr>
+        <tr><td class="mono">durationMinutes</td><td>Int?</td><td>是</td><td>电影时长（分钟）</td></tr>
+        <tr><td class="mono">durationUpdatedAt</td><td>Date?</td><td>是</td><td>时长修改/同步写入时间；用于最新值优先</td></tr>
+        <tr><td class="mono">pages</td><td>Int?</td><td>是</td><td>书籍页数</td></tr>
+        <tr><td class="mono">wordCount</td><td>Int?</td><td>是</td><td>书籍字数</td></tr>
+        <tr><td class="mono">wordCountUpdatedAt</td><td>Date?</td><td>是</td><td>字数修改/扫描写入时间；用于最新值优先</td></tr>
+        <tr><td class="mono">year</td><td>String?</td><td>是</td><td>出版/上映年份</td></tr>
+        <tr><td class="mono">releaseDate</td><td>String?</td><td>是</td><td>上映/出版日期，详情页展示</td></tr>
+        <tr><td class="mono">isLocalEdited</td><td>Bool</td><td>否</td><td>用户编辑过；同步时保护本地字段</td></tr>
+        <tr><td class="mono">deletedAt</td><td>Date?</td><td>是</td><td>软删除时间；非空即进入回收站</td></tr>
+        <tr><td class="mono">deleteSource</td><td>DeleteSource?</td><td>是</td><td>user/sync；同步清理只处理 sync 来源</td></tr>
+        <tr><td class="mono">isHidden</td><td>Bool?</td><td>是</td><td>豆列/计划生成的隐藏影子记录；记录页不展示</td></tr>
+      </table>
+      <div class="tbl-foot"><div><b>计算属性</b>isDeleted、coverRemoteURL、coverLocalKey、statsText、searchText</div><div><b>不落库</b>计算属性不写 JSON。</div></div>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#a371f7"></span><span>豆列</span><span class="group-count">2 个结构</span></div>
+    <div class="group-desc">豆瓣豆列/收藏及其条目；条目顺序保存在数组顺序，云快照写入 position。</div>
+    <div class="tbl-card">
+      <div class="tbl-head"><span class="tbl-name">Doulist</span><span class="tbl-purpose">豆列 · doulists</span></div>
+      <table>
+        <tr><th style="width:140px">字段</th><th style="width:100px">类型</th><th style="width:75px">可选</th><th>说明</th></tr>
+        <tr class="pk"><td class="mono">id</td><td>UUID</td><td>否</td><td>本地身份</td></tr>
+        <tr><td class="mono">title</td><td>String</td><td>否</td><td>豆列名称</td></tr>
+        <tr><td class="mono">doubanID</td><td>String?</td><td>是</td><td>真实豆瓣 ID；本地豆列为 <code>ios-local-UUID</code></td></tr>
+        <tr><td class="mono">mediaType</td><td>MediaType</td><td>否</td><td>电影/书籍</td></tr>
+        <tr><td class="mono">isFollowing</td><td>Bool</td><td>否</td><td>是否关注</td></tr>
+        <tr><td class="mono">isPublic</td><td>Bool</td><td>否</td><td>是否公开</td></tr>
+        <tr><td class="mono">itemCount</td><td>Int</td><td>否</td><td>条目数缓存</td></tr>
+        <tr><td class="mono">readCount</td><td>Int</td><td>否</td><td>已读/已看缓存</td></tr>
+        <tr><td class="mono">arts</td><td>[PosterArt]</td><td>否</td><td>封面墙风格缓存，最多取前 4 条</td></tr>
+        <tr><td class="mono">updatedAt</td><td>Date</td><td>否</td><td>列表更新时间</td></tr>
+        <tr><td class="mono">deletedAt</td><td>Date?</td><td>是</td><td>回收站软删除</td></tr>
+      </table>
+    </div>
+
+    <div class="tbl-card">
+      <div class="tbl-head"><span class="tbl-name">DoulistItem</span><span class="tbl-purpose">豆列条目 · doulist_items</span></div>
+      <table>
+        <tr><th style="width:155px">字段</th><th style="width:100px">类型</th><th style="width:75px">可选</th><th>说明</th></tr>
+        <tr class="pk"><td class="mono">id</td><td>UUID</td><td>否</td><td>条目本地身份</td></tr>
+        <tr><td class="mono">doulistID</td><td>UUID</td><td>否</td><td>所属豆列</td></tr>
+        <tr><td class="mono">mediaType</td><td>MediaType</td><td>否</td><td>电影/书籍</td></tr>
+        <tr><td class="mono">title</td><td>String</td><td>否</td><td>条目标题</td></tr>
+        <tr><td class="mono">subjectID</td><td>String</td><td>否</td><td>豆瓣 subject ID</td></tr>
+        <tr><td class="mono">isRead</td><td>Bool</td><td>否</td><td>已读/已看状态</td></tr>
+        <tr><td class="mono">isReadEdited</td><td>Bool?</td><td>是</td><td>用户手动覆盖；为 true 时不再由记录推导</td></tr>
+        <tr><td class="mono">art</td><td>PosterArt</td><td>否</td><td>内置封面风格</td></tr>
+        <tr><td class="mono">durationMinutes</td><td>Int?</td><td>是</td><td>电影时长</td></tr>
+        <tr><td class="mono">durationUpdatedAt</td><td>Date?</td><td>是</td><td>时长更新时间</td></tr>
+        <tr><td class="mono">pages</td><td>Int?</td><td>是</td><td>页数</td></tr>
+        <tr><td class="mono">wordCount</td><td>Int?</td><td>是</td><td>字数</td></tr>
+        <tr><td class="mono">wordCountUpdatedAt</td><td>Date?</td><td>是</td><td>字数更新时间</td></tr>
+        <tr><td class="mono">year</td><td>String?</td><td>是</td><td>年份</td></tr>
+        <tr><td class="mono">releaseDate</td><td>String?</td><td>是</td><td>上映/出版日期</td></tr>
+        <tr><td class="mono">coverURL</td><td>String?</td><td>是</td><td>封面 URL</td></tr>
+        <tr><td class="mono">rating</td><td>Int?</td><td>是</td><td>评分</td></tr>
+        <tr><td class="mono">comment</td><td>String?</td><td>是</td><td>短评</td></tr>
+        <tr><td class="mono">intro</td><td>String?</td><td>是</td><td>简介</td></tr>
+        <tr><td class="mono">createdAt</td><td>Date?</td><td>是</td><td>豆瓣创建时间</td></tr>
+      </table>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#58a6ff"></span><span>计划</span><span class="group-count">2 个结构</span></div>
+    <div class="group-desc">计划文件夹和条目；文件夹数组顺序就是首页双列网格顺序，条目靠 position 排序。</div>
+    <div class="tbl-card">
+      <div class="tbl-head"><span class="tbl-name">PlanFolder</span><span class="tbl-purpose">计划文件夹 · plan_folders</span></div>
+      <table>
+        <tr><th style="width:140px">字段</th><th style="width:100px">类型</th><th style="width:75px">可选</th><th>说明</th></tr>
+        <tr class="pk"><td class="mono">id</td><td>UUID</td><td>否</td><td>文件夹本地身份</td></tr>
+        <tr><td class="mono">title</td><td>String</td><td>否</td><td>文件夹名称</td></tr>
+        <tr><td class="mono">mediaType</td><td>MediaType</td><td>否</td><td>电影/书籍；决定列表筛选</td></tr>
+        <tr><td class="mono">note</td><td>String</td><td>否</td><td>文件夹备注</td></tr>
+        <tr><td class="mono">arts</td><td>[PosterArt]</td><td>否</td><td>卡片封面风格缓存</td></tr>
+        <tr><td class="mono">itemCount</td><td>Int</td><td>否</td><td>条目数缓存</td></tr>
+        <tr><td class="mono">readCount</td><td>Int</td><td>否</td><td>已读计数缓存</td></tr>
+        <tr><td class="mono">createdAt</td><td>Date</td><td>否</td><td>创建时间</td></tr>
+        <tr><td class="mono">deletedAt</td><td>Date?</td><td>是</td><td>回收站软删除</td></tr>
+      </table>
+      <div class="tbl-foot"><div><b>排序</b>本地数组顺序；云快照写 position。</div><div><b>重排</b>向下拖插入目标后，向上拖插入目标前。</div></div>
+    </div>
+
+    <div class="tbl-card">
+      <div class="tbl-head"><span class="tbl-name">PlanItem</span><span class="tbl-purpose">计划条目 · plan_items</span></div>
+      <table>
+        <tr><th style="width:150px">字段</th><th style="width:100px">类型</th><th style="width:75px">可选</th><th>说明</th></tr>
+        <tr class="pk"><td class="mono">id</td><td>UUID</td><td>否</td><td>条目本地身份</td></tr>
+        <tr><td class="mono">folderID</td><td>UUID</td><td>否</td><td>所属计划文件夹</td></tr>
+        <tr><td class="mono">mediaType</td><td>MediaType</td><td>否</td><td>电影/书籍</td></tr>
+        <tr><td class="mono">title</td><td>String</td><td>否</td><td>标题</td></tr>
+        <tr><td class="mono">subjectID</td><td>String</td><td>否</td><td>豆瓣 subject ID</td></tr>
+        <tr><td class="mono">isRead</td><td>Bool</td><td>否</td><td>计划内已读/已看</td></tr>
+        <tr><td class="mono">isReadEdited</td><td>Bool?</td><td>是</td><td>手动覆盖；为 true 时同步不覆盖</td></tr>
+        <tr><td class="mono">art</td><td>PosterArt</td><td>否</td><td>内置封面风格</td></tr>
+        <tr><td class="mono">statsText</td><td>String</td><td>否</td><td>统计展示文本；可由记录/豆列补全</td></tr>
+        <tr><td class="mono">position</td><td>Int</td><td>否</td><td>文件夹内排序</td></tr>
+        <tr><td class="mono">coverURL</td><td>String?</td><td>是</td><td>封面 URL</td></tr>
+        <tr><td class="mono">releaseDate</td><td>String?</td><td>是</td><td>上映/出版日期</td></tr>
+        <tr><td class="mono">deletedAt</td><td>Date?</td><td>是</td><td>回收站软删除</td></tr>
+        <tr><td class="mono">source</td><td>String?</td><td>是</td><td>来源，如 douban/manual</td></tr>
+        <tr><td class="mono">sourceID</td><td>String?</td><td>是</td><td>来源 ID</td></tr>
+        <tr><td class="mono">note</td><td>String</td><td>否</td><td>用户备注；不承载统计文本</td></tr>
+        <tr><td class="mono">pages</td><td>Int?</td><td>是</td><td>页数</td></tr>
+        <tr><td class="mono">wordCount</td><td>Int?</td><td>是</td><td>字数</td></tr>
+        <tr><td class="mono">durationMinutes</td><td>Int?</td><td>是</td><td>电影时长</td></tr>
+        <tr><td class="mono">statsUpdatedAt</td><td>Date?</td><td>是</td><td>统计手动修改时间；最新值优先</td></tr>
+      </table>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#e3b341"></span><span>报告与抑制</span><span class="group-count">3 个结构</span></div>
+    <div class="group-desc">报告索引、换源忽略和彻底删除墓碑；后两者直接参与豆瓣同步/Excel 导入过滤。</div>
+    <div class="tbl-card">
+      <div class="tbl-head"><span class="tbl-name">GeneratedReport</span><span class="tbl-purpose">报告索引 · reports</span></div>
+      <table>
+        <tr><th style="width:145px">字段</th><th style="width:95px">类型</th><th>说明</th></tr>
+        <tr class="pk"><td class="mono">id</td><td>UUID</td><td>报告索引 ID</td></tr>
+        <tr><td class="mono">title</td><td>String</td><td>报告标题（也用于文件名）</td></tr>
+        <tr><td class="mono">mediaType</td><td>MediaType</td><td>电影/书籍</td></tr>
+        <tr><td class="mono">scope</td><td>ReportScope</td><td>month/year/custom/all</td></tr>
+        <tr><td class="mono">generatedAt</td><td>Date</td><td>生成时间</td></tr>
+        <tr><td class="mono">count</td><td>Int</td><td>报告条目数</td></tr>
+        <tr><td class="mono">fileName</td><td>String</td><td>PNG 文件名</td></tr>
+        <tr><td class="mono">hasPNG</td><td>Bool</td><td>PNG 是否还存在</td></tr>
+        <tr><td class="mono">year/month/startDate/endDate/darkTheme</td><td>optional</td><td>重建 ReportQuery 所需参数</td></tr>
+      </table>
+    </div>
+
+    <div class="tbl-card">
+      <div class="tbl-head"><span class="tbl-name">IgnoredSubject</span><span class="tbl-purpose">换源忽略 · ignored_subjects</span></div>
+      <table>
+        <tr><th style="width:135px">字段</th><th style="width:100px">类型</th><th>说明</th></tr>
+        <tr class="pk"><td class="mono">mediaType + subjectID <span class="pk-tag">KEY</span></td><td>String</td><td>旧条目身份</td></tr>
+        <tr><td class="mono">createdAt</td><td>Date</td><td>忽略时间</td></tr>
+      </table>
+      <div class="tbl-foot"><div><b>作用</b>换 subjectID 后，阻止旧条目再次被同步回来。</div></div>
+    </div>
+
+    <div class="tbl-card">
+      <div class="tbl-head"><span class="tbl-name">PurgedRecord</span><span class="tbl-purpose">彻底删除墓碑 · purged_records</span></div>
+      <table>
+        <tr><th style="width:140px">字段</th><th style="width:100px">类型</th><th>说明</th></tr>
+        <tr class="pk"><td class="mono">mediaType + subjectID + status <span class="pk-tag">KEY</span></td><td>String</td><td>被彻底删除的记录身份</td></tr>
+        <tr><td class="mono">title</td><td>String</td><td>删除时标题，便于调试</td></tr>
+        <tr><td class="mono">purgedAt</td><td>Date</td><td>彻底删除时间</td></tr>
+      </table>
+      <div class="tbl-foot"><div><b>作用</b>同步、影子和 Excel 导入遇到墓碑时跳过。</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="p2">
+  <h2>身份键与关联</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:220px">对象</th><th style="width:310px">逻辑身份</th><th>关联/约束</th></tr>
+      <tr><td><b>记录</b> MediaRecord</td><td class="mono">(mediaType, subjectID, status)</td><td>没有数据库外键；由同步合并、去重和本地编辑维护。书籍可按归一化标题匹配不同 subject 的版本。</td></tr>
+      <tr><td><b>豆列</b> Doulist</td><td class="mono">doubanID（优先）或 mediaType + 归一化 title</td><td>本地占位 ID 为 <code>ios-local-UUID</code>；豆列数组顺序即本地排序。</td></tr>
+      <tr><td><b>豆列条目</b> DoulistItem</td><td class="mono">(doulistID, mediaType, subjectID)</td><td><code>doulistID</code> → Doulist.id；条目顺序保存在数组顺序。</td></tr>
+      <tr><td><b>计划文件夹</b> PlanFolder</td><td class="mono">(mediaType, title)</td><td>首页顺序 = <code>planFolders</code> 数组顺序；云快照写 position。</td></tr>
+      <tr><td><b>计划条目</b> PlanItem</td><td class="mono">(folderID, mediaType, subjectID)</td><td><code>folderID</code> → PlanFolder.id；<code>position</code> 文件夹内排序。</td></tr>
+      <tr><td><b>忽略项</b> IgnoredSubject</td><td class="mono">(mediaType, subjectID)</td><td>阻止旧条目重新出现。</td></tr>
+      <tr><td><b>墓碑</b> PurgedRecord</td><td class="mono">(mediaType, subjectID, status)</td><td>阻止同步/导入恢复彻底删除记录。</td></tr>
+    </table>
+  </div>
+
+  <h2>记录的双层状态</h2>
+  <div class="flow">
+    <div class="rel-card"><div class="rel-title">visible record</div><div class="rel-body"><strong>isHidden != true 且 deletedAt == nil</strong><br>记录页、报告、搜索可见；是已读事实源。</div></div>
+    <div class="rel-card"><div class="rel-title">hidden shadow</div><div class="rel-body"><strong>isHidden == true</strong><br>豆列/计划引用但记录页不展示；用于保留列表条目和计划已读影子。</div></div>
+    <div class="rel-card"><div class="rel-title">sync deletion</div><div class="rel-body"><strong>deletedAt != nil, deleteSource == sync</strong><br>豆瓣同步移除，进入回收站；若同 subject 已有可见记录，或同 status 已有非删除影子，则视为过渡残留。</div></div>
+    <div class="rel-card"><div class="rel-title">user deletion</div><div class="rel-body"><strong>deletedAt != nil, deleteSource == user</strong><br>用户手动删除；始终保留在回收站，不被自动去重清理。</div></div>
+  </div>
+
+  <h2>reconcileRecords 一致性规则</h2>
+  <div class="card">
+    <p>启动、豆瓣同步结束、云快照恢复后执行 <code>LibraryStore.reconcileRecords()</code>：</p>
+    <table>
+      <tr><th style="width:330px">场景</th><th>处理</th></tr>
+      <tr><td>可见已读 + 隐藏旧想看</td><td>删除隐藏旧想看；保留可见已读。</td></tr>
+      <tr><td>可见想看 + 隐藏已读</td><td>保留隐藏已读（计划/豆列影子），不误删计划已读状态。</td></tr>
+      <tr><td>同一 subject/status 多条活跃记录</td><td>优先可见、其次本地编辑，再按 effectiveDate 最新，保留一条。</td></tr>
+      <tr><td>sync 删除项 + 同 subject 可见记录</td><td>从回收站移除该 sync 删除项，避免「已读 + 旧想看」重复。</td></tr>
+      <tr><td>sync 删除项 + 同 status 非删除影子</td><td>移除删除副本，保留影子；避免同状态双层记录。</td></tr>
+      <tr><td>sync 删除项 + 仅不同 status 的隐藏影子</td><td>继续保留在回收站，避免误删仍可恢复的已读/想看记录。</td></tr>
+      <tr><td>sync 删除项无任何对应项</td><td>继续保留在回收站，可恢复/彻底删除。</td></tr>
+      <tr><td>user 删除项</td><td>不自动清理，保留在回收站。</td></tr>
+      <tr><td>隐藏影子 + 可见 record</td><td>可见已读/隐藏想看按状态决定是否删除影子；避免 stale shadow。</td></tr>
+    </table>
+    <div class="note safe"><b>设计目的</b>：豆瓣从「想看」变成「已读」时，旧想看记录可能同时被标记 sync 删除并生成隐藏影子；清理后记录页只有一条已读，回收站不出现旧想看副本。</div>
+  </div>
+
+  <h2>统计与手动覆盖</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:220px">字段</th><th style="width:180px">优先级</th><th>说明</th></tr>
+      <tr><td class="mono">wordCountUpdatedAt</td><td>新 &gt; 旧</td><td>书籍字数；Excel/书库扫描/手动编辑都会更新时间</td></tr>
+      <tr><td class="mono">durationUpdatedAt</td><td>新 &gt; 旧</td><td>电影时长；记录与豆列双向回写</td></tr>
+      <tr><td class="mono">statsUpdatedAt</td><td>手动优先</td><td>计划条目手动修改统计后，不再被旧记录同步覆盖</td></tr>
+      <tr><td class="mono">isReadEdited</td><td>手动优先</td><td>豆列/计划手动切换已读后，记录/标题推导不覆盖</td></tr>
+      <tr><td class="mono">isLocalEdited</td><td>本地优先</td><td>用户编辑过的记录，在增量/全量同步中保护字段</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="panel" id="p3">
+  <h2>快照结构</h2>
+  <div class="card">
+    <p>云备份导出桌面端可读取的 SQLite 全量快照，不做按条增量同步；同时写可选的 <code>.db.ios.json</code> sidecar。</p>
+    <table>
+      <tr><th style="width:220px">文件</th><th style="width:320px">示例</th><th>说明</th></tr>
+      <tr><td class="mono">SQLite 快照</td><td class="mono">douban_trace_20261211_144914_97f2_manual.db</td><td>11 张业务/设置/抑制表；恢复时可直接读取桌面端快照</td></tr>
+      <tr><td class="mono">iOS sidecar</td><td class="mono">...manual.db.ios.json</td><td>补充 art、封面、统计时间戳、计划阅读状态等 iOS 字段</td></tr>
+      <tr><td class="mono">清单</td><td class="mono">latest.json</td><td>最新快照名、sha256、counts、app_version、设备标签</td></tr>
+      <tr><td class="mono">设备清单</td><td class="mono">devices.json</td><td>设备标签、名称、平台、最后出现时间</td></tr>
+    </table>
+  </div>
+
+  <h2>SQLite 表清单</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:200px">表</th><th style="width:250px">主键/唯一键</th><th>用途</th></tr>
+      <tr><td class="mono">records</td><td class="mono">UNIQUE(media_type, subject_id, status)</td><td>记录主表；含删墓碑字段</td></tr>
+      <tr><td class="mono">doulists</td><td class="mono">douban_id UNIQUE</td><td>豆列主表；position 保存顺序</td></tr>
+      <tr><td class="mono">doulist_items</td><td class="mono">UNIQUE(doulist_id, media_type, subject_id)</td><td>豆列条目；position 保存顺序</td></tr>
+      <tr><td class="mono">plan_folders</td><td class="mono">UNIQUE(media_type, title)</td><td>计划文件夹；position 保存首页顺序</td></tr>
+      <tr><td class="mono">plan_items</td><td class="mono">UNIQUE(folder_id, media_type, subject_id)</td><td>计划条目；position 保存文件夹顺序</td></tr>
+      <tr><td class="mono">book_words</td><td class="mono">subject_id PK</td><td>书籍字数缓存/快照</td></tr>
+      <tr><td class="mono">book_meta</td><td class="mono">subject_id PK</td><td>页数与手动标记</td></tr>
+      <tr><td class="mono">movie_meta</td><td class="mono">subject_id PK</td><td>时长与手动标记</td></tr>
+      <tr><td class="mono">settings</td><td class="mono">key PK</td><td>探索站点、snapshot_marks_version 等</td></tr>
+      <tr><td class="mono">ignored_subjects</td><td class="mono">(media_type, subject_id)</td><td>换源忽略</td></tr>
+      <tr><td class="mono">purged_records</td><td class="mono">(media_type, subject_id, status)</td><td>彻底删除墓碑</td></tr>
+    </table>
+  </div>
+
+  <h2>表字段</h2>
+  <div class="tbl-grid">
+    <div class="tbl-card"><div class="tbl-head"><span class="tbl-name">records</span><span class="tbl-purpose">记录主表</span></div><table>
+      <tr><th>列</th><th>类型</th><th>说明</th></tr>
+      <tr><td class="mono">id</td><td>INTEGER PK</td><td>快照内部行号</td></tr>
+      <tr><td class="mono">media_type</td><td>TEXT</td><td>movie/book</td></tr>
+      <tr><td class="mono">subject_id</td><td>TEXT</td><td>豆瓣 subject ID</td></tr>
+      <tr><td class="mono">title / url / cover_url / cover_path</td><td>TEXT</td><td>标题、豆瓣链接、远端/本地封面</td></tr>
+      <tr><td class="mono">rating / marked_date / effective_date</td><td>INTEGER/TEXT</td><td>评分与标记/展示日期</td></tr>
+      <tr><td class="mono">date_overridden / rating_overridden / comment_overridden</td><td>INTEGER</td><td>本地覆盖标记</td></tr>
+      <tr><td class="mono">comment / intro</td><td>TEXT</td><td>短评、简介</td></tr>
+      <tr><td class="mono">word_count / book_file</td><td>INTEGER/TEXT</td><td>字数、书库文件</td></tr>
+      <tr><td class="mono">source / status</td><td>TEXT</td><td>来源、done/wish</td></tr>
+      <tr><td class="mono">synced_at / created_at / updated_at / deleted_at / deleted_by</td><td>TEXT</td><td>同步时间与删除墓碑</td></tr>
+    </table></div>
+
+    <div class="tbl-card"><div class="tbl-head"><span class="tbl-name">doulists</span><span class="tbl-purpose">豆列</span></div><table>
+      <tr><th>列</th><th>类型</th><th>说明</th></tr>
+      <tr><td class="mono">id</td><td>INTEGER PK</td><td>行号</td></tr>
+      <tr><td class="mono">media_type</td><td>TEXT</td><td>movie/book</td></tr>
+      <tr><td class="mono">douban_id</td><td>TEXT UNIQUE</td><td>真实 ID 或 ios-local-UUID</td></tr>
+      <tr><td class="mono">title / url</td><td>TEXT</td><td>名称、链接</td></tr>
+      <tr><td class="mono">item_count / relation</td><td>INTEGER/TEXT</td><td>条目数、关注关系</td></tr>
+      <tr><td class="mono">position</td><td>INTEGER</td><td>本地排序</td></tr>
+      <tr><td class="mono">synced_at / deleted_at</td><td>TEXT</td><td>同步/软删除</td></tr>
+    </table></div>
+
+    <div class="tbl-card"><div class="tbl-head"><span class="tbl-name">doulist_items</span><span class="tbl-purpose">豆列条目</span></div><table>
+      <tr><th>列</th><th>类型</th><th>说明</th></tr>
+      <tr><td class="mono">id</td><td>INTEGER PK</td><td>行号</td></tr>
+      <tr><td class="mono">doulist_id</td><td>INTEGER FK</td><td>→ doulists.id</td></tr>
+      <tr><td class="mono">media_type / subject_id / title / url</td><td>TEXT</td><td>条目身份</td></tr>
+      <tr><td class="mono">cover_url / cover_path / rating / comment / intro</td><td>TEXT/INTEGER</td><td>展示字段</td></tr>
+      <tr><td class="mono">position / create_time / status</td><td>INTEGER/TEXT</td><td>顺序、创建时间、已读状态</td></tr>
+      <tr><td class="mono">duration_minutes / pages / word_count / year / release_date</td><td>INTEGER/TEXT</td><td>统计与日期</td></tr>
+    </table></div>
+
+    <div class="tbl-card"><div class="tbl-head"><span class="tbl-name">plan_folders</span><span class="tbl-purpose">计划文件夹</span></div><table>
+      <tr><th>列</th><th>类型</th><th>说明</th></tr>
+      <tr><td class="mono">id</td><td>INTEGER PK</td><td>行号</td></tr>
+      <tr><td class="mono">media_type / title / note</td><td>TEXT</td><td>文件夹身份与备注</td></tr>
+      <tr><td class="mono">position</td><td>INTEGER</td><td>首页顺序</td></tr>
+      <tr><td class="mono">created_at / deleted_at</td><td>TEXT</td><td>创建/软删除</td></tr>
+    </table></div>
+
+    <div class="tbl-card"><div class="tbl-head"><span class="tbl-name">plan_items</span><span class="tbl-purpose">计划条目</span></div><table>
+      <tr><th>列</th><th>类型</th><th>说明</th></tr>
+      <tr><td class="mono">id</td><td>INTEGER PK</td><td>行号</td></tr>
+      <tr><td class="mono">folder_id / media_type / subject_id / title / url</td><td>INTEGER/TEXT</td><td>所属文件夹与身份</td></tr>
+      <tr><td class="mono">cover_url / cover_path / source / source_id / note</td><td>TEXT</td><td>展示与来源</td></tr>
+      <tr><td class="mono">position / created_at / deleted_at</td><td>INTEGER/TEXT</td><td>顺序与软删除</td></tr>
+      <tr><td class="mono">status / release_date</td><td>TEXT</td><td>已读状态、上映/出版日期</td></tr>
+    </table></div>
+
+    <div class="tbl-card"><div class="tbl-head"><span class="tbl-name">book_words / book_meta / movie_meta</span><span class="tbl-purpose">统计缓存</span></div><table>
+      <tr><th>表</th><th>主键</th><th>核心列</th></tr>
+      <tr><td class="mono">book_words</td><td>subject_id</td><td>word_count, book_file, updated_at</td></tr>
+      <tr><td class="mono">book_meta</td><td>subject_id</td><td>pages, pages_manual, updated_at</td></tr>
+      <tr><td class="mono">movie_meta</td><td>subject_id</td><td>duration_minutes, duration_manual, updated_at</td></tr>
+    </table></div>
+
+    <div class="tbl-card"><div class="tbl-head"><span class="tbl-name">settings / 抑制表</span><span class="tbl-purpose">设置与墓碑</span></div><table>
+      <tr><th>表</th><th>键</th><th>说明</th></tr>
+      <tr><td class="mono">settings</td><td>key</td><td>ios_explore_sites、snapshot_marks_version</td></tr>
+      <tr><td class="mono">ignored_subjects</td><td>(media_type, subject_id)</td><td>换源忽略</td></tr>
+      <tr><td class="mono">purged_records</td><td>(media_type, subject_id, status)</td><td>彻底删除墓碑</td></tr>
+    </table></div>
+  </div>
+
+  <h2>iOS sidecar</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:170px">section</th><th>补充字段</th></tr>
+      <tr><td class="mono">records</td><td>mediaType, subjectID, status, durationMinutes, durationUpdatedAt, pages, wordCountUpdatedAt, year, releaseDate, art, coverURL, coverSource, coverData</td></tr>
+      <tr><td class="mono">doulistItems</td><td>listKey, mediaType, subjectID, isRead, isReadEdited, durationMinutes, durationUpdatedAt, pages, wordCount, wordCountUpdatedAt, year, releaseDate, rating, comment, intro, createdAt</td></tr>
+      <tr><td class="mono">planItems</td><td>folderKey, mediaType, subjectID, isRead, isReadEdited, statsText, pages, wordCount, durationMinutes, statsUpdatedAt, releaseDate, note, source, sourceID</td></tr>
+    </table>
+    <div class="note"><b>兼容原则</b>：桌面端忽略未知 sidecar 字段；缺少 sidecar 时回退 SQLite 字段。sidecar 不参与 latest.json 的 sha256/size。</div>
+  </div>
+</div>
+
+<div class="panel" id="p4">
+  <h2>豆瓣同步数据流</h2>
+  <div class="flow">
+    <div class="rel-card"><div class="rel-title">1. 读取远端</div><div class="rel-body">按「电影已看/想看 + 书籍已读/想读」抓取；书籍可按归一化标题补全本地版本。</div></div>
+    <div class="rel-card"><div class="rel-title">2. merge</div><div class="rel-body">按 <code>(media, subject, status)</code> 匹配；更新记录、插入新记录；全量模式处理远端缺失记录。</div></div>
+    <div class="rel-card"><div class="rel-title">3. 列表回写</div><div class="rel-body">同步豆列/收藏条目，按 subject 或归一化标题刷新 isRead、页数、字数、时长、封面。</div></div>
+    <div class="rel-card"><div class="rel-title">4. 影子与清理</div><div class="rel-body">ensureShadowRecords 生成隐藏影子；reconcileRecords 清理旧想看/同步删除重复；最后缓存封面。</div></div>
+  </div>
+
+  <h2>本地编辑回写</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:230px">操作</th><th>传播方向</th></tr>
+      <tr><td>新增/编辑记录</td><td>记录 → 豆列统计/字数/页数/时长 → 计划统计 → 隐藏影子</td></tr>
+      <tr><td>编辑豆列条目</td><td>豆列条目 → 同 subject/标题记录 → 计划统计</td></tr>
+      <tr><td>计划条目切换已读</td><td>计划 → 同 subject/标题记录 → 豆列 isRead → 计数</td></tr>
+      <tr><td>计划详情编辑统计</td><td>计划统计 → 同 subject 记录（受 statsUpdatedAt 保护）→ 保存</td></tr>
+      <tr><td>删除/恢复</td><td>deletedAt 软删除；ensureShadowRecords 对列表引用生成/恢复影子</td></tr>
+    </table>
+  </div>
+
+  <h2>云备份 / 恢复</h2>
+  <div class="flow">
+    <div class="rel-card"><div class="rel-title">备份</div><div class="rel-body">library.json → SQLite 投影 + sidecar + latest.json；生成后 integrity_check；快照不包含 Cookie/缓存/报告产物。</div></div>
+    <div class="rel-card"><div class="rel-title">恢复</div><div class="rel-body">读取 SQLite（可选 sidecar）→ LibrarySnapshot → replace() → 去重 → ensureShadowRecords → reconcileRecords → syncPlanItemsFromSources。</div></div>
+    <div class="rel-card"><div class="rel-title">冲突</div><div class="rel-body">整库覆盖，不做字段级三方合并；恢复前自动保存本机 JSON 到 backups，最多 5 份。</div></div>
+    <div class="rel-card"><div class="rel-title">Excel</div><div class="rel-body">导出记录/豆列/计划/墓碑/忽略项；导入后走同一套去重、影子、计划统计回写。</div></div>
+  </div>
+
+  <h2>不随快照迁移的内容</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:280px">内容</th><th>原因</th></tr>
+      <tr><td>Cookie / 登录态</td><td>只存 Keychain，属于设备本地敏感凭据</td></tr>
+      <tr><td>同步目录 bookmark / 自动开关</td><td>设备本地路径与偏好</td></tr>
+      <tr><td>封面缓存 / 字数解析缓存</td><td>可重新生成；sidecar 仅携带必要封面数据</td></tr>
+      <tr><td>报告 PNG</td><td>可重新生成，索引保留在 library.json</td></tr>
+      <tr><td>探索空间连通性检测结果</td><td>本机网络状态，不是业务事实</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="panel" id="p5">
+  <h2>测试概览</h2>
+  <div class="stat-row">
+    <div class="stat"><b>15</b><span>总自动化用例</span></div>
+    <div class="stat"><b>14</b><span>XCTest 单元</span></div>
+    <div class="stat"><b>1</b><span>XCUITest UI</span></div>
+    <div class="stat"><b>14/14</b><span>全部通过</span></div>
+    <div class="stat"><b>0</b><span>失败用例</span></div>
+    <div class="stat"><b>7</b><span>测试功能分组</span></div>
+  </div>
+  <p class="muted small">最近验证：2026-12-11 · <code>./Scripts/run_tests.sh</code> · 13 个 XCTest + 1 个 XCUITest，4 个测试文件 / 4 个测试类覆盖 7 个功能模块。</p>
+
+  <h2>测试入口</h2>
+  <div class="card">
+    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 15/15</span></p>
+    <pre>./Scripts/run_tests.sh
+# 指定模拟器
+SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_tests.sh</pre>
+    <table>
+      <tr><th style="width:220px">项</th><th>说明</th></tr>
+      <tr><td>Target</td><td class="mono">BookFilmJournal-iOSTests + BookFilmJournal-iOSUITests</td></tr>
+      <tr><td>Scheme</td><td class="mono">BookFilmJournal-iOS</td></tr>
+      <tr><td>测试文件</td><td class="mono">LibraryStoreTests.swift · CloudSnapshotTests.swift · ReportRenderingTests.swift · PlanDragUITests.swift</td></tr>
+      <tr><td>隔离</td><td>每个用例创建独立临时目录；<code>LibraryStore(directory:)</code> 注入；不读真机/默认 Application Support</td></tr>
+      <tr><td>构建目录</td><td class="mono">/tmp/BookFilmJournal-iOS-derived</td></tr>
+    </table>
+  </div>
+
+  <div class="recent-tests card">
+    <div class="recent-head"><b>最近加入的单测</b><span>最近 3 项 · 2026-12-11</span></div>
+    <div class="recent-grid">
+      <a class="recent-item" href="#test-replace-cloud-restore" onclick="jumpToTest('test-replace-cloud-restore'); return false;" title="testReplaceRemovesAbsentRecordAndAdvancesRevision - 云恢复移除旧记录"><span class="recent-name">testReplaceRemovesAbsentRecordAndAdvancesRevision</span><span class="recent-purpose">- 云恢复移除旧记录</span></a>
+      <a class="recent-item" href="#test-cloud-snapshot-roundtrip" onclick="jumpToTest('test-cloud-snapshot-roundtrip'); return false;" title="testSQLiteSnapshotRoundTripKeepsRecordsAndLists - SQLite 快照回环"><span class="recent-name">testSQLiteSnapshotRoundTripKeepsRecordsAndLists</span><span class="recent-purpose">- SQLite 快照回环</span></a>
+      <a class="recent-item" href="#test-report-render-save" onclick="jumpToTest('test-report-render-save'); return false;" title="testRenderAndSavePNG - 报告渲染保存"><span class="recent-name">testRenderAndSavePNG</span><span class="recent-purpose">- 报告渲染保存</span></a>
+    </div>
+  </div>
+
+  <h2>用例明细</h2>
+  <p class="sub">按功能模块分组 · 13 XCTest + 1 XCUITest · 加入时间 2026-12-11</p>
+  <div class="tbl-grid">
+    <div class="group-h"><span class="dot-badge" style="background:#f85149"></span><span>记录去重与同步残留</span><span class="group-count">8 项</span></div>
+    <div class="group-desc">豆瓣想看变成已读、同步删除和隐藏影子产生的过渡记录；保证记录页不重复、回收站不残留旧副本，同时保护手动删除。</div>
+
+    <div class="rel-card issue-card" id="test-replace-cloud-restore">
+      <div class="rel-title">云恢复移除旧记录</div>
+      <div class="rel-body">用不包含旧记录的 LibrarySnapshot 替换本地数据，验证旧钢铁侠被移除且 revision 递增。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReplaceRemovesAbsentRecordAndAdvancesRevision</code></p>
+        <p><b>场景</b>：本地存在旧钢铁侠，云快照只有新的阿甘正传。</p>
+        <p><b>执行</b>：<code>store.replace(with: snapshot)</code>。</p>
+        <p><b>断言</b>：旧钢铁侠不存在；新阿甘存在；<code>recordsRevision</code> 增加。</p>
+        <p><b>覆盖</b>：云恢复整库替换和记录页 revision 刷新信号。</p>
+      </div>
+      <span class="status auto">XCTest · 云恢复</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-reconcile-removes">
+      <div class="rel-title">清理同步重复</div>
+      <div class="rel-body">处理可见已读、隐藏旧想看和 sync 删除旧想看共存的过渡态，只保留可见已读。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReconcileRemovesSyncedWishDuplicateAndStaleShadow</code></p>
+                <p><b>场景</b>：同一 subject「雪国」有可见已读、隐藏旧想看、sync 删除旧想看。</p>
+                <p><b>构造</b>：3 条同 subject 记录；deleted 项 <code>deleteSource = .sync</code>。</p>
+                <p><b>执行</b>：<code>store.records = [...]</code> → <code>reconcileRecords()</code>。</p>
+                <p><b>断言</b>：只保留可见已读；<code>records.count == 1</code>；回收站为空。</p>
+                <p><b>覆盖</b>：豆瓣状态切换（想看 → 已读）后的旧记录清理。</p>
+      </div>
+      <span class="status auto">XCTest · 记录去重</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-reconcile-keeps-user">
+      <div class="rel-title">保护手动删除</div>
+      <div class="rel-body">自动去重不能吞掉用户手动删除；回收站里的记录仍可恢复。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReconcileKeepsUserDeletedRecord</code></p>
+                <p><b>场景</b>：可见想看 + 同 subject 手动删除记录。</p>
+                <p><b>执行</b>：<code>reconcileRecords()</code>。</p>
+                <p><b>断言</b>：返回 false；回收站仍保留 1 条；记录 ID 不变。</p>
+                <p><b>覆盖</b>：自动去重不能吞掉用户手动删除。</p>
+      </div>
+      <span class="status auto">XCTest · 回收站保护</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-reconcile-hidden-done">
+      <div class="rel-title">保留计划已读影子</div>
+      <div class="rel-body">可见想看和隐藏已读同时保留，避免清理影响计划/豆列的已读状态。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReconcileKeepsHiddenDoneWhenVisibleRecordIsWish</code></p>
+                <p><b>场景</b>：可见想看 + 隐藏已读（计划已读影子）。</p>
+                <p><b>执行</b>：<code>reconcileRecords()</code>。</p>
+                <p><b>断言</b>：2 条都保留；记录页可见的仍是想看；隐藏已读不被误删。</p>
+                <p><b>覆盖</b>：计划/豆列已读影子与记录页展示分离。</p>
+      </div>
+      <span class="status auto">XCTest · 影子记录</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-reconcile-keeps-deleted-done">
+      <div class="rel-title">跨状态不误删</div>
+      <div class="rel-body">同 subject 只有不同 status 的隐藏影子时，保留 sync 删除记录。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReconcileKeepsDeletedDoneWhenOnlyHiddenWishShadowExists</code></p>
+                <p><b>场景</b>：同 subject 只有隐藏想看影子，另有一条 sync 删除的已读记录。</p>
+                <p><b>执行</b>：<code>reconcileRecords()</code>。</p>
+                <p><b>断言</b>：2 条都保留；已读记录仍在回收站，可恢复。</p>
+                <p><b>覆盖</b>：不同 status 的隐藏影子不能触发跨状态误删。</p>
+      </div>
+      <span class="status auto">XCTest · 边界保护</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-reconcile-prefers-visible">
+      <div class="rel-title">可见记录优先</div>
+      <div class="rel-body">同 subject/status 的可见/隐藏重复项优先保留可见记录。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReconcilePrefersVisibleRecordForSameSubjectAndStatus</code></p>
+                <p><b>场景</b>：同 subject/status 同时存在可见已读与隐藏已读。</p>
+                <p><b>执行</b>：<code>reconcileRecords()</code>。</p>
+                <p><b>断言</b>：保留可见记录；隐藏重复被删除；count == 1。</p>
+                <p><b>覆盖</b>：同身份多份记录的可见性优先级。</p>
+      </div>
+      <span class="status auto">XCTest · 去重优先级</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-reconcile-prefers-local-edited">
+      <div class="rel-title">本地编辑优先</div>
+      <div class="rel-body">同身份重复时先保留本地编辑，再比较日期，避免同步覆盖用户修改。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReconcilePrefersLocalEditedRecordForSameSubjectAndStatus</code></p>
+                <p><b>场景</b>：同 subject/status 有两条可见重复记录，一条本地编辑过但时间较早，一条是较新的同步记录。</p>
+                <p><b>执行</b>：<code>reconcileRecords()</code>。</p>
+                <p><b>断言</b>：保留本地编辑记录，避免较新的同步副本覆盖用户修改。</p>
+                <p><b>覆盖</b>：去重的优先级为可见 &gt; 本地编辑 &gt; 最新日期。</p>
+      </div>
+      <span class="status auto">XCTest · 本地编辑</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-reconcile-unrelated-deletion">
+      <div class="rel-title">保留独立回收站项</div>
+      <div class="rel-body">没有对应活跃记录的 sync 删除项继续留在回收站。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReconcileKeepsUnrelatedSyncedDeletionInRecycleBin</code></p>
+                <p><b>场景</b>：仅有 1 条 sync 删除记录，没有同 subject 活跃记录。</p>
+                <p><b>执行</b>：<code>reconcileRecords()</code>。</p>
+                <p><b>断言</b>：返回 false；记录继续留在回收站。</p>
+                <p><b>覆盖</b>：正常回收站记录不会被无差别清理。</p>
+      </div>
+      <span class="status auto">XCTest · 回收站</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#e3b341"></span><span>Excel 导入一致性</span><span class="group-count">1 项</span></div>
+    <div class="group-desc">导入豆列/计划后补齐隐藏影子，并走同一套去重与计划统计回写。</div>
+
+    <div class="rel-card issue-card" id="test-excel-import-shadows">
+      <div class="rel-title">导入后回建影子</div>
+      <div class="rel-body">Excel 导入豆列/计划后补齐隐藏影子，并执行去重。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testExcelImportRebuildsShadowsFromLists</code></p>
+                <p><b>场景</b>：Excel 只有豆列/计划条目，没有对应的可见记录。</p>
+                <p><b>执行</b>：<code>ExcelImportService.importWorkbook</code>。</p>
+                <p><b>断言</b>：豆列/计划条目导入成功，并生成隐藏记录影子。</p>
+                <p><b>覆盖</b>：导入结束后执行 ensureShadowRecords + reconcileRecords。</p>
+      </div>
+      <span class="status auto">XCTest · Excel 导入</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#58a6ff"></span><span>计划文件夹排序</span><span class="group-count">1 项</span></div>
+    <div class="group-desc">验证双列网格拖拽的方向语义：向下拖可到末尾，向上拖可回首位。</div>
+
+    <div class="rel-card issue-card" id="test-move-plan-folder">
+      <div class="rel-title">计划首尾排序</div>
+      <div class="rel-body">验证计划文件夹向下拖到最后、向上拖回首位。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testMovePlanFolderToLastAndBackToFirst</code></p>
+                <p><b>场景</b>：计划文件夹 <code>[A, B, C]</code>。</p>
+                <p><b>执行</b>：<code>movePlanFolder(A, before: C)</code>，再 <code>movePlanFolder(A, before: B)</code>。</p>
+                <p><b>断言</b>：第一次变为 <code>[B, C, A]</code>；第二次回到 <code>[A, B, C]</code>。</p>
+                <p><b>覆盖</b>：向下拖可以到最后，向上拖可以回首位。</p>
+      </div>
+      <span class="status auto">XCTest · 计划排序</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#a371f7"></span><span>豆列已读匹配</span><span class="group-count">1 项</span></div>
+    <div class="group-desc">验证不同 subject 的书籍版本可按归一化标题继承已读状态，并同步豆列计数。</div>
+
+    <div class="rel-card issue-card" id="test-doulist-normalized-title">
+      <div class="rel-title">豆列跨版本已读</div>
+      <div class="rel-body">不同 subject 的书籍版本按归一化标题继承已读状态。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testDoulistReadStateMatchesNormalizedBookTitle</code></p>
+                <p><b>场景</b>：豆列条目 subject 不同、标题为《雪国》，记录 subject 为另一版本、标题为「雪国」。</p>
+                <p><b>执行</b>：<code>syncDoulistReadStatesFromRecords()</code>。</p>
+                <p><b>断言</b>：豆列条目 isRead 变为 true；豆列 readCount 变为 1。</p>
+                <p><b>覆盖</b>：书籍按归一化标题跨版本匹配已读。</p>
+      </div>
+      <span class="status auto">XCTest · 豆列匹配</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+  </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#2ea043"></span><span>SQLite 云快照</span><span class="group-count">1 项</span></div>
+    <div class="group-desc">验证桌面兼容 SQLite 快照写入、文件生成和读取回环；不依赖用户真实同步目录。</div>
+
+    <div class="rel-card issue-card" id="test-cloud-snapshot-roundtrip">
+      <div class="rel-title">SQLite 快照回环</div>
+      <div class="rel-body">写入临时 SQLite 快照并回读记录、豆列和计划核心字段。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testSQLiteSnapshotRoundTripKeepsRecordsAndLists</code></p>
+                <p><b>场景</b>：包含记录、豆列、豆列条目、计划文件夹和计划条目的快照。</p>
+                <p><b>执行</b>：<code>DesktopSnapshotBridge.write</code> → <code>read</code>。</p>
+                <p><b>断言</b>：SQLite 文件存在且非空；记录、豆列、计划身份与核心统计字段回读一致。</p>
+                <p><b>覆盖</b>：SQLite schema 写入、主键/唯一约束和读取映射。</p>
+      </div>
+      <span class="status auto">XCTest · SQLite 快照</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#d2a8ff"></span><span>报告渲染与分享</span><span class="group-count">2 项</span></div>
+    <div class="group-desc">用固定记录和报告 Query 验证 ImageRenderer 产物、PNG 落盘和分享 payload 的文件 URL。</div>
+
+    <div class="rel-card issue-card" id="test-report-render-save">
+      <div class="rel-title">报告渲染保存</div>
+      <div class="rel-body">ImageRenderer 生成报告图，并验证 PNG 文件名、落盘和文件内容。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testRenderAndSavePNG</code></p>
+                <p><b>场景</b>：一条电影记录、年度报告、深色主题、scale=1。</p>
+                <p><b>执行</b>：<code>NativeReportRenderer.render</code> → <code>savePNG</code>。</p>
+                <p><b>断言</b>：返回非空 UIImage；PNG 文件名正确、文件存在且非空。</p>
+                <p><b>覆盖</b>：SwiftUI ImageRenderer、上下分段合成和报告缓存文件名。</p>
+      </div>
+      <span class="status auto">XCTest · 报告渲染</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-report-share-payload">
+      <div class="rel-title">分享文件 URL</div>
+      <div class="rel-body">确认分享项使用真实 PNG 文件 URL，保留文件名并创建系统分享控制器。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testReportSharePayloadUsesSavedFileURL</code></p>
+                <p><b>场景</b>：已保存到临时目录的报告 PNG。</p>
+                <p><b>执行</b>：<code>ReportSharePayload.items</code> → <code>UIActivityViewController</code>。</p>
+                <p><b>断言</b>：分享项只有 1 个 URL；URL 指向实际 PNG 文件；分享控制器可创建。</p>
+                <p><b>覆盖</b>：报告分享使用文件 URL 而不是匿名内存图片，保留文件名。</p>
+      </div>
+      <span class="status auto">XCTest · 分享</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#f0883e"></span><span>UI 自动化</span><span class="group-count">1 项</span></div>
+    <div class="group-desc">在模拟器中启动带固定计划夹具的 App，真实执行长按拖拽并校验卡片位置。</div>
+
+    <div class="rel-card issue-card" id="test-ui-plan-drag">
+      <div class="rel-title">计划拖拽排序</div>
+      <div class="rel-body">通过固定计划夹具真实执行长按拖拽，并校验卡片 frame 顺序。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testDragPlanFolderToLastPosition</code></p>
+                <p><b>场景</b>：启动参数 <code>-ui-testing-plan</code>，计划一/二/三固定夹具。</p>
+                <p><b>执行</b>：进入计划 Tab，将「计划一」长按拖到「计划三」上。</p>
+                <p><b>断言</b>：「计划一」的 frame 移到「计划三」下方，说明实际拖拽已重排。</p>
+                <p><b>覆盖</b>：SwiftUI 双列网格、PlanFolderDropDelegate、真实 XCUITest 拖拽。</p>
+      </div>
+      <span class="status auto">XCUITest · UI 拖拽</span>
+      <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+  <h2>覆盖矩阵</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:260px">模块</th><th style="width:130px">当前覆盖</th><th>说明</th></tr>
+      <tr><td>记录去重 / 同步残留</td><td><span class="tag green">8 个用例</span></td><td>可见/隐藏/同步删除/用户删除/无对应项/跨状态影子/本地编辑优先/云恢复替换</td></tr>
+      <tr><td>Excel 导入一致性</td><td><span class="tag green">1 个用例</span></td><td>导入后影子回建与去重</td></tr>
+      <tr><td>计划文件夹排序</td><td><span class="tag green">1 个用例</span></td><td>首尾和中间方向移动</td></tr>
+      <tr><td>豆列已读匹配</td><td><span class="tag green">1 个用例</span></td><td>书籍归一化标题</td></tr>
+      <tr><td>云快照 SQLite 读写</td><td><span class="tag green">1 个用例</span></td><td>临时 SQLite 文件写入/回读</td></tr>
+      <tr><td>报告渲染 / 分享</td><td><span class="tag green">2 个用例</span></td><td>ImageRenderer、PNG 落盘、分享 URL</td></tr>
+      <tr><td>UI 拖拽</td><td><span class="tag green">1 个用例</span></td><td>模拟器 XCUITest 长按拖拽</td></tr>
+      <tr><td>真实豆瓣网络 / Cookie</td><td><span class="tag red">不自动测</span></td><td>避免使用真实账号、网络和 Cookie</td></tr>
+    </table>
+  </div>
+
+  <h2>新增用例约定</h2>
+  <div class="card">
+    <ul class="small">
+      <li>优先测试 <code>LibraryStore</code> 的纯数据逻辑，不依赖 SwiftUI 视图。</li>
+      <li>时间使用固定 <code>Date(timeIntervalSince1970:)</code>，避免时区/当前时间影响。</li>
+      <li>文件系统使用独立临时目录，并在 <code>tearDown</code> 删除。</li>
+      <li>涉及豆瓣同步只测本地 merge/清理，不访问真实豆瓣接口。</li>
+      <li>修复同步、去重、回收站、计划排序时，同时增加回归用例。</li>
+    </ul>
+  </div>
+</div>
+</div>
+
+<button type="button" class="fab-top" onclick="scrollTop()" aria-label="回到顶部" title="回到顶部">↑</button>
+
+<script>
+function show(i) {
+  document.querySelectorAll('.tabs button').forEach(function (b, idx) {
+    b.classList.toggle('active', idx === i);
+  });
+  document.querySelectorAll('.panel').forEach(function (p, idx) {
+    p.classList.toggle('active', idx === i);
+  });
+}
+function jumpToTest(id) {
+  show(5);
+  const target = document.getElementById(id);
+  if (!target) return;
+  target.scrollIntoView({behavior: 'smooth', block: 'center'});
+  target.classList.remove('jump-flash');
+  void target.offsetWidth;
+  target.classList.add('jump-flash');
+  setTimeout(function () { target.classList.remove('jump-flash'); }, 1400);
+  if (history.replaceState) history.replaceState(null, '', '#' + id);
+}
+function scrollTop() {
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+</script>
+</body>
+</html>

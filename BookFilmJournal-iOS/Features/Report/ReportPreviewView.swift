@@ -4,6 +4,10 @@ import SwiftUI
 import UIKit
 #endif
 
+enum ReportSharePayload {
+    static func items(for fileURL: URL) -> [Any] { [fileURL] }
+}
+
 struct ReportPreviewView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Router.self) private var router
@@ -97,7 +101,7 @@ struct ReportPreviewView: View {
             return
         }
         isExporting = true
-        let controller = UIActivityViewController(activityItems: [imageURL], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: ReportSharePayload.items(for: imageURL), applicationActivities: nil)
         controller.completionWithItemsHandler = { _, completed, _, _ in
             DispatchQueue.main.async {
                 isExporting = false

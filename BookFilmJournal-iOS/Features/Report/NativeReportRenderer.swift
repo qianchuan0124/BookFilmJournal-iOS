@@ -98,10 +98,10 @@ enum NativeReportRenderer {
     }
 
     @MainActor
-    static func savePNG(_ image: UIImage, query: ReportQuery) -> URL? {
+    static func savePNG(_ image: UIImage, query: ReportQuery, directory: URL? = nil) -> URL? {
         #if canImport(UIKit)
         guard let data = image.pngData(), data.count <= maxExportBytes else { return nil }
-        let directory = reportsDirectory()
+        let directory = directory ?? reportsDirectory()
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let url = directory.appendingPathComponent(fileName(for: query))

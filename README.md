@@ -86,6 +86,14 @@ open BookFilmJournal-iOS.xcodeproj
 
 选择 `BookFilmJournal-iOS` scheme 和 iPhone 模拟器后运行。
 
+真机运行可用脚本自动检查开发描述文件有效期，临近到期时触发 Xcode 自动更新签名，然后安装并启动：
+
+```bash
+./Scripts/run-device.sh
+# 或指定设备 UDID
+./Scripts/run-device.sh 00008110-000A1D6A0A33801E
+```
+
 命令行构建：
 
 ```bash
@@ -190,10 +198,17 @@ BookFilmJournal-iOS/
 │   └── Config/                  # 探索空间配置源
 ├── docs/
 │   ├── images/                  # README 引导图
-│   └── 云同步与备份协议-iOS.md
+│   ├── 云同步与备份协议-iOS.md
+│   ├── 测试与数据一致性.md
+│   └── data-tables-and-tests.html
+├── BookFilmJournal-iOSTests/    # LibraryStore、快照、报告单元测试
+├── BookFilmJournal-iOSUITests/  # 计划拖拽 UI 自动化
 ├── prototype/                   # HTML 高保真原型（29 屏）
 ├── tools/make_guide_images.py   # 从原型截图生成 README 引导图
-└── Scripts/gen_l10n.py          # Localizable.strings → L10n.swift
+└── Scripts/
+    ├── gen_l10n.py              # Localizable.strings → L10n.swift
+    ├── run-device.sh            # 真机构建、签名检查、安装与启动
+    └── run_tests.sh             # 单元测试入口
 ```
 
 ## 🛠 开发
@@ -205,6 +220,16 @@ BookFilmJournal-iOS/
 ```bash
 python3 Scripts/gen_l10n.py
 ```
+
+### 测试
+
+```bash
+./Scripts/run_tests.sh
+# 指定模拟器
+SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_tests.sh
+```
+
+测试目标包含 `BookFilmJournal-iOSTests` 和 `BookFilmJournal-iOSUITests`，覆盖记录去重、同步删除残留、回收站保护、计划文件夹排序、豆列已读匹配、SQLite 云快照回读、报告 PNG 渲染与分享 payload，以及模拟器长按拖拽。测试使用临时目录，不读取真机或默认 Application Support 数据；详细用例见 [`docs/测试与数据一致性.md`](docs/测试与数据一致性.md)，数据结构与用例可视化见 [`docs/data-tables-and-tests.html`](docs/data-tables-and-tests.html)。
 
 ### 原型
 

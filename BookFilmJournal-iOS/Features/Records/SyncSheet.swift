@@ -5,6 +5,7 @@ struct SyncSheet: View {
     @Environment(LibraryStore.self) private var store
 
     let media: MediaType
+    var onCompleted: (() -> Void)? = nil
 
     @AppStorage("bookfilm.doubanID") private var doubanID = "catnine"
     @State private var mode: DoubanSyncMode = .incrementalSync
@@ -313,6 +314,7 @@ struct SyncSheet: View {
                 )
                 isSyncing = false
                 refreshLastSync()
+                onCompleted?()
                 if syncDoulists {
                     toast = L10n.Sync.doneFull(String(describing: result.added), String(describing: result.updated), String(describing: result.removed), String(describing: result.doulists), String(describing: result.doulistItems))
                 } else {

@@ -253,7 +253,7 @@ struct RecordsView: View {
                 }
             }
         }
-        .id(layerKey)
+        .id("\(layerKey)-\(store.recordsRevision)")
         .opacity(isActive ? 1 : 0)
         .allowsHitTesting(isActive)
         .disabled(!isActive)

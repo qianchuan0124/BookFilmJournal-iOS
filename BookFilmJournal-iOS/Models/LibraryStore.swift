@@ -17,6 +17,7 @@ struct LibrarySnapshot: Codable {
 @Observable
 final class LibraryStore {
     var records: [MediaRecord] = []
+    var recordsRevision = 0
     var doulists: [Doulist] = []
     var doulistItems: [DoulistItem] = []
     var planFolders: [PlanFolder] = []
@@ -27,8 +28,9 @@ final class LibraryStore {
 
     private let storeURL: URL
 
-    init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    init(directory: URL? = nil) {
+        let base = directory
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let folder = base.appendingPathComponent("BookFilmJournal", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -40,7 +42,58 @@ final class LibraryStore {
         syncDoulistReadStatesFromRecords()
         syncPlanItemsFromSources()
         ensureShadowRecords()
+        reconcileRecords()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing-plan") {
+            seedPlanFoldersForUITesting()
+        }
+        #endif
     }
+
+    #if DEBUG
+    private func seedPlanFoldersForUITesting() {
+        records = []
+        doulists = []
+        doulistItems = []
+        planFolders = [
+            PlanFolder(
+                id: UUID(uuidString: "AAAAAAAA-0000-4000-8000-000000000001")!,
+                title: "计划一",
+                mediaType: .movie,
+                note: "",
+                arts: [],
+                itemCount: 0,
+                readCount: 0,
+                createdAt: Date()
+            ),
+            PlanFolder(
+                id: UUID(uuidString: "AAAAAAAA-0000-4000-8000-000000000002")!,
+                title: "计划二",
+                mediaType: .movie,
+                note: "",
+                arts: [],
+                itemCount: 0,
+                readCount: 0,
+                createdAt: Date()
+            ),
+            PlanFolder(
+                id: UUID(uuidString: "AAAAAAAA-0000-4000-8000-000000000003")!,
+                title: "计划三",
+                mediaType: .movie,
+                note: "",
+                arts: [],
+                itemCount: 0,
+                readCount: 0,
+                createdAt: Date()
+            ),
+        ]
+        planItems = []
+        reports = []
+        ignoredSubjects = []
+        purgedRecords = []
+        save()
+    }
+    #endif
 
     private func recoverCoverMetadata() {
         var changed = false
@@ -171,6 +224,87 @@ final class LibraryStore {
     private func key(_ media: MediaType, _ subjectID: String) -> String {
         "\(media.rawValue)|\(subjectID)"
     }
+
+    func markRecordsChanged() {
+        recordsRevision &+= 1
+    }
+
+    @discardableResult
+    func reconcileRecords() -> Bool {
+        var changed = false
+        let subjectKey: (MediaRecord) -> String = { [self] record in
+            key(record.mediaType, record.subjectID)
+        }
+
+        let visibleStatuses = Dictionary(
+            records.filter { !$0.isDeleted && $0.isHidden != true }
+                .map { (subjectKey($0), $0.status) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let beforeHidden = records.count
+        records.removeAll { record in
+            guard record.isHidden == true,
+                  let visibleStatus = visibleStatuses[subjectKey(record)] else { return false }
+            return visibleStatus == .done || record.status == .wish
+        }
+        changed = changed || records.count != beforeHidden
+
+        var activeStatuses: [String: Set<RecordStatus>] = [:]
+        var visibleSubjects = Set<String>()
+        for record in records where !record.isDeleted {
+            let recordSubject = subjectKey(record)
+            activeStatuses[recordSubject, default: []].insert(record.status)
+            if record.isHidden != true {
+                visibleSubjects.insert(recordSubject)
+            }
+        }
+        let beforeDeleted = records.count
+        records.removeAll { record in
+            guard record.isDeleted, record.deleteSource == .sync else { return false }
+            let recordSubject = subjectKey(record)
+            return visibleSubjects.contains(recordSubject)
+                || activeStatuses[recordSubject]?.contains(record.status) == true
+        }
+        changed = changed || records.count != beforeDeleted
+
+        var keepIndex: [String: Int] = [:]
+        var removeIndexes = Set<Int>()
+        for (index, record) in records.enumerated() where !record.isDeleted {
+            let recordKey = "\(record.mediaType.rawValue)|\(record.subjectID)|\(record.status.rawValue)"
+            guard let keptIndex = keepIndex[recordKey] else {
+                keepIndex[recordKey] = index
+                continue
+            }
+            let kept = records[keptIndex]
+            let keptHidden = kept.isHidden == true
+            let recordHidden = record.isHidden == true
+            let keepNew: Bool
+            if keptHidden != recordHidden {
+                keepNew = !recordHidden
+            } else if kept.isLocalEdited != record.isLocalEdited {
+                keepNew = record.isLocalEdited
+            } else {
+                keepNew = record.effectiveDate > kept.effectiveDate
+            }
+            if keepNew {
+                removeIndexes.insert(keptIndex)
+                keepIndex[recordKey] = index
+            } else {
+                removeIndexes.insert(index)
+            }
+        }
+        if !removeIndexes.isEmpty {
+            records = records.enumerated().compactMap { removeIndexes.contains($0.offset) ? nil : $0.element }
+            changed = true
+        }
+
+        if changed {
+            markRecordsChanged()
+            save()
+        }
+        return changed
+    }
+
 
     func normalizeDoulistMediaTypes() {
         var changed = false
@@ -344,6 +478,7 @@ final class LibraryStore {
             value.durationUpdatedAt = Date()
         }
         records.insert(value, at: 0)
+        markRecordsChanged()
         propagateRecordStats(value)
         syncDoulistReadStatesFromRecords()
         syncPlanItemsFromSources()
@@ -365,6 +500,7 @@ final class LibraryStore {
             value.durationUpdatedAt = old.durationUpdatedAt
         }
         records[index] = value
+        markRecordsChanged()
         if old.subjectID != record.subjectID, !old.subjectID.isEmpty {
             ignoreSubject(media: old.mediaType, subjectID: old.subjectID)
             unignoreSubject(media: record.mediaType, subjectID: record.subjectID)
@@ -386,6 +522,7 @@ final class LibraryStore {
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
         records[index].deletedAt = nil
         records[index].deleteSource = nil
+        markRecordsChanged()
         save()
     }
 
@@ -393,6 +530,7 @@ final class LibraryStore {
         guard let record = records.first(where: { $0.id == id }) else { return }
         addPurgedMarker(for: record)
         records.removeAll { $0.id == id }
+        markRecordsChanged()
         save()
     }
 
@@ -401,6 +539,7 @@ final class LibraryStore {
             addPurgedMarker(for: record)
         }
         records.removeAll(where: \.isDeleted)
+        markRecordsChanged()
         let deletedListIDs = Set(doulists.filter { $0.deletedAt != nil }.map(\.id))
         doulists.removeAll { $0.deletedAt != nil }
         doulistItems.removeAll { deletedListIDs.contains($0.doulistID) }
@@ -671,6 +810,7 @@ final class LibraryStore {
         propagatePlanReadState(item)
         updatePlanCounts(folderID: item.folderID)
         ensureShadowRecords()
+        markRecordsChanged()
         save()
     }
 
@@ -733,6 +873,7 @@ final class LibraryStore {
             planItems[index].statsText = planStatsText(media: item.mediaType, pages: planItems[index].pages, wordCount: planItems[index].wordCount, durationMinutes: planItems[index].durationMinutes)
         }
         ensureShadowRecords()
+        markRecordsChanged()
         save()
     }
 
@@ -1087,6 +1228,7 @@ final class LibraryStore {
         propagateDoulistStats(value)
         ensureShadowRecords()
         syncPlanItemsFromSources()
+        markRecordsChanged()
         save()
     }
 
@@ -1140,6 +1282,7 @@ final class LibraryStore {
         reports = []
         ignoredSubjects = []
         purgedRecords = []
+        markRecordsChanged()
         save()
         CoverStore.removeAllCovers()
     }
@@ -1162,7 +1305,9 @@ final class LibraryStore {
         deduplicateDoulists()
         save()
         ensureShadowRecords()
+        reconcileRecords()
         syncPlanItemsFromSources()
+        markRecordsChanged()
     }
 
     func save() {

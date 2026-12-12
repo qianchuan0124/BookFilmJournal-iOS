@@ -87,6 +87,9 @@ enum ExcelImportService {
         rebuildPlanCounts(store)
         store.syncDoulistReadStatesFromRecords()
         store.syncPlanItemsFromSources()
+        store.ensureShadowRecords()
+        store.reconcileRecords()
+        store.markRecordsChanged()
         store.save()
         return result
     }

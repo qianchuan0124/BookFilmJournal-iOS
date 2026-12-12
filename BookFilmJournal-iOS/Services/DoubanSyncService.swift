@@ -173,6 +173,8 @@ enum DoubanSyncService {
         store.syncDoulistReadStatesFromRecords()
         store.syncPlanItemsFromSources()
         store.ensureShadowRecords()
+        store.reconcileRecords()
+        store.markRecordsChanged()
         progress?(1, L10n.Sync.progressCovers)
         await CoverStore.download(records: store.records, mediaTypes: Set(remote.map(\.media))) { done, total in
             progress?(0.99, L10n.Sync.progressCoverCache(String(describing: done), String(describing: total)))

@@ -96,6 +96,7 @@ struct PlanView: View {
                         PlanFolderCard(folder: folder)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("plan-folder-\(folder.id.uuidString)")
                     .onDrag {
                         draggingFolderID = folder.id
                         return NSItemProvider(object: folder.id.uuidString as NSString)
