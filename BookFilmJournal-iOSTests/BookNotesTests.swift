@@ -70,6 +70,14 @@ final class BookNotesTests: XCTestCase {
         XCTAssertFalse(BookNotesService.matches(bookTitle: "证券分析入门", noteTitle: "证券分析"))
     }
 
+    func testHasNotesMatchesUniqueNoteTitles() {
+        let titles = ["《证券分析》：原书第6版", "雪国"]
+        XCTAssertTrue(BookNotesService.hasNotes(bookTitle: "证券分析", noteTitles: titles))
+        XCTAssertTrue(BookNotesService.hasNotes(bookTitle: "《雪国》", noteTitles: titles))
+        XCTAssertFalse(BookNotesService.hasNotes(bookTitle: "三体", noteTitles: titles))
+        XCTAssertFalse(BookNotesService.hasNotes(bookTitle: "证券分析", noteTitles: []))
+    }
+
     func testMergeUsesParsedDateForSameSourceIDAndUpdatesExactSet() {
         let older: [String: Any] = [
             "source": "apple_books", "source_id": "same-id", "title": "证券分析",

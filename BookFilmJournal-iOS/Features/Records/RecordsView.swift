@@ -7,6 +7,8 @@ struct RecordsView: View {
     @State private var status: RecordStatus = .done
     @State private var searchText = ""
     @State private var selectedYearID = "all"
+    @State private var noteFilter: BookNoteFilter = .all
+    @State private var noteTitles: [String] = []
     @State private var jumpTarget: String?
     @State private var locateTarget: String?
     @State private var showBackToTop: [String: Bool] = [:]
@@ -15,6 +17,7 @@ struct RecordsView: View {
     @State private var showSearch = false
     @State private var showSync = false
     @State private var showMonthPicker = false
+    @State private var showNoteFilter = false
     @State private var planRecord: MediaRecord?
     @State private var toast: String?
 
@@ -28,11 +31,20 @@ struct RecordsView: View {
 
     private var availableMonths: [Date] {
         let calendar = Calendar.current
-        let source = store.filteredRecords(media: media, status: status, year: year, query: "")
+        let source = filteredRecords(media: media, status: status)
         let months = source.compactMap { record in
             calendar.date(from: calendar.dateComponents([.year, .month], from: record.effectiveDate))
         }
         return Array(Set(months)).sorted(by: >)
+    }
+
+    private func filteredRecords(media itemMedia: MediaType, status itemStatus: RecordStatus) -> [MediaRecord] {
+        let base = store.filteredRecords(media: itemMedia, status: itemStatus, year: year, query: searchText)
+        guard itemMedia == .book, noteFilter != .all else { return base }
+        return base.filter { record in
+            let has = BookNotesService.hasNotes(bookTitle: record.title, noteTitles: noteTitles)
+            return noteFilter == .withNotes ? has : !has
+        }
     }
 
     private var yearItems: [ChipItem] {
@@ -73,11 +85,33 @@ struct RecordsView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $showNoteFilter) {
+            NoteFilterWheelSheet(selection: $noteFilter) {
+                jumpTarget = "records-top"
+            }
+            .presentationDetents([.height(300)])
+            .task { await loadNoteTitles() }
+        }
         .sheet(item: $planRecord) { record in
             AddToPlanSheet(record: record) {
                 toast = L10n.Plan.addedToPlan
             }
             .presentationDetents([.medium, .large])
+        }
+        .task(id: media) {
+            guard media == .book else { return }
+            await loadNoteTitles()
+        }
+    }
+
+    private func loadNoteTitles() async {
+        do {
+            let loaded = try await BookNotesService.load()
+            let uniqueTitles = Array(Set(loaded.notes.map(\.title)))
+            noteTitles = uniqueTitles
+        } catch {
+            // 同步目录未配置或读取失败时保持空列表，不影响正常浏览记录。
+            noteTitles = []
         }
     }
 
@@ -131,6 +165,23 @@ struct RecordsView: View {
                 .frame(width: 190)
                 .tint(Theme.gold)
                 Spacer(minLength: 0)
+                if media == .book {
+                    Button {
+                        showNoteFilter = true
+                    } label: {
+                        Image(systemName: noteFilter == .all ? "quote.bubble" : "quote.bubble.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(noteFilter == .all ? Theme.text2 : Theme.goldDeep)
+                            .frame(width: 34, height: 34)
+                            .background(noteFilter == .all ? Theme.surface : Theme.goldSoft)
+                            .overlay(
+                                Circle().stroke(noteFilter == .all ? Theme.border : Theme.goldBorder, lineWidth: 1)
+                            )
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("笔记筛选：\(noteFilter.label)")
+                }
                 Button {
                     showSync = true
                 } label: {
@@ -161,7 +212,7 @@ struct RecordsView: View {
 
     @ViewBuilder
     private func recordScroll(media itemMedia: MediaType, status itemStatus: RecordStatus) -> some View {
-        let items = store.filteredRecords(media: itemMedia, status: itemStatus, year: year, query: searchText)
+        let items = filteredRecords(media: itemMedia, status: itemStatus)
         let itemGroups = store.grouped(items)
         let isActive = media == itemMedia && status == itemStatus
         let layerKey = "\(itemMedia.rawValue)-\(itemStatus.rawValue)"
@@ -275,6 +326,7 @@ struct RecordsView: View {
             media = record.mediaType
             status = record.status
             selectedYearID = "all"
+            noteFilter = .all
             searchText = ""
         }
         let groups = store.grouped(store.filteredRecords(media: record.mediaType, status: record.status, year: nil, query: ""))
@@ -297,6 +349,7 @@ struct RecordsView: View {
             media = value
             status = .done
             selectedYearID = "all"
+            noteFilter = .all
             searchText = ""
         }
     }
@@ -314,6 +367,48 @@ private extension DateFormatter {
 private func monthJumpID(_ date: Date) -> String {
     let components = Calendar.current.dateComponents([.year, .month], from: date)
     return "month-\(components.year ?? 0)-\(components.month ?? 0)"
+}
+
+private struct NoteFilterWheelSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selection: BookNoteFilter
+    var onApplied: () -> Void
+    @State private var draft: BookNoteFilter
+
+    init(selection: Binding<BookNoteFilter>, onApplied: @escaping () -> Void) {
+        self._selection = selection
+        self.onApplied = onApplied
+        self._draft = State(initialValue: selection.wrappedValue)
+    }
+
+    var body: some View {
+        SheetScaffold {
+            VStack(spacing: 0) {
+                SheetGrabber()
+                SheetHeader(
+                    title: "笔记筛选",
+                    leftTitle: L10n.Common.cancel,
+                    rightTitle: L10n.Common.done,
+                    onLeft: { dismiss() },
+                    onRight: {
+                        selection = draft
+                        onApplied()
+                        dismiss()
+                    }
+                )
+            }
+        } content: {
+            Picker("笔记筛选", selection: $draft) {
+                ForEach(BookNoteFilter.allCases) { option in
+                    Text(option.label).tag(option)
+                }
+            }
+            .pickerStyle(.wheel)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 12)
+        }
+    }
 }
 
 struct MonthJumpSheet: View {

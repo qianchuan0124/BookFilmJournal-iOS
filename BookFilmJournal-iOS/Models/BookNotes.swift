@@ -72,6 +72,21 @@ struct BookNotesLoadResult: Sendable {
     var invalidFileCount = 0
 }
 
+enum BookNoteFilter: String, CaseIterable, Identifiable {
+    case all
+    case withNotes
+    case withoutNotes
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .all: L10n.Records.all
+        case .withNotes: "有笔记"
+        case .withoutNotes: "无笔记"
+        }
+    }
+}
+
 enum BookNotesEmptyState: Equatable {
     case none
     case snapshotOnly(Int)
@@ -274,6 +289,12 @@ enum BookNotesService {
             .filter { CharacterSet.alphanumerics.contains($0) || isCJK($0) }
             .map(String.init)
             .joined()
+    }
+
+    static func hasNotes(bookTitle: String, noteTitles: [String]) -> Bool {
+        let target = normalizedTitle(bookTitle)
+        guard !target.isEmpty, !noteTitles.isEmpty else { return false }
+        return noteTitles.contains { matches(bookTitle: bookTitle, noteTitle: $0) }
     }
 
     static func matches(bookTitle: String, noteTitle: String) -> Bool {
