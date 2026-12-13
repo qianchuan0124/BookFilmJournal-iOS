@@ -590,18 +590,18 @@
 <div class="panel" id="p5">
   <h2>测试概览</h2>
   <div class="stat-row">
-    <div class="stat"><b>15</b><span>总自动化用例</span></div>
-    <div class="stat"><b>14</b><span>XCTest 单元</span></div>
+    <div class="stat"><b>21</b><span>总自动化用例</span></div>
+    <div class="stat"><b>20</b><span>XCTest 单元</span></div>
     <div class="stat"><b>1</b><span>XCUITest UI</span></div>
-    <div class="stat"><b>14/14</b><span>全部通过</span></div>
+    <div class="stat"><b>21/21</b><span>全部通过</span></div>
     <div class="stat"><b>0</b><span>失败用例</span></div>
     <div class="stat"><b>7</b><span>测试功能分组</span></div>
   </div>
-  <p class="muted small">最近验证：2026-12-11 · <code>./Scripts/run_tests.sh</code> · 13 个 XCTest + 1 个 XCUITest，4 个测试文件 / 4 个测试类覆盖 7 个功能模块。</p>
+  <p class="muted small">最近验证：2026-12-13 · <code>./Scripts/run_tests.sh</code> · 20 个 XCTest + 1 个 XCUITest，5 个测试文件 / 5 个测试类覆盖 7 个功能模块。</p>
 
   <h2>测试入口</h2>
   <div class="card">
-    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 15/15</span></p>
+    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 21/21</span></p>
     <pre>./Scripts/run_tests.sh
 # 指定模拟器
 SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_tests.sh</pre>
@@ -616,16 +616,16 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
   </div>
 
   <div class="recent-tests card">
-    <div class="recent-head"><b>最近加入的单测</b><span>最近 3 项 · 2026-12-11</span></div>
+    <div class="recent-head"><b>最近加入的单测</b><span>最近 3 项 · 2026-12-13</span></div>
     <div class="recent-grid">
-      <a class="recent-item" href="#test-replace-cloud-restore" onclick="jumpToTest('test-replace-cloud-restore'); return false;" title="testReplaceRemovesAbsentRecordAndAdvancesRevision - 云恢复移除旧记录"><span class="recent-name">testReplaceRemovesAbsentRecordAndAdvancesRevision</span><span class="recent-purpose">- 云恢复移除旧记录</span></a>
-      <a class="recent-item" href="#test-cloud-snapshot-roundtrip" onclick="jumpToTest('test-cloud-snapshot-roundtrip'); return false;" title="testSQLiteSnapshotRoundTripKeepsRecordsAndLists - SQLite 快照回环"><span class="recent-name">testSQLiteSnapshotRoundTripKeepsRecordsAndLists</span><span class="recent-purpose">- SQLite 快照回环</span></a>
-      <a class="recent-item" href="#test-report-render-save" onclick="jumpToTest('test-report-render-save'); return false;" title="testRenderAndSavePNG - 报告渲染保存"><span class="recent-name">testRenderAndSavePNG</span><span class="recent-purpose">- 报告渲染保存</span></a>
+      <a class="recent-item" href="#test-book-notes-screen" onclick="jumpToTest('test-book-notes-screen'); return false;" title="testBookNotesScreenStatesAndCollapse - 搜索空态与分组折叠"><span class="recent-name">testBookNotesScreenStatesAndCollapse</span><span class="recent-purpose">- 搜索空态与分组折叠</span></a>
+      <a class="recent-item" href="#test-book-notes-dates" onclick="jumpToTest('test-book-notes-dates'); return false;" title="testMergeSortsMixedDateFormats - 混合时间格式排序"><span class="recent-name">testMergeSortsMixedDateFormats</span><span class="recent-purpose">- 混合时间格式排序</span></a>
+      <a class="recent-item" href="#test-book-notes-match" onclick="jumpToTest('test-book-notes-match'); return false;" title="testExpandedNoteTitleMatchesShortBookTitle - 短书名匹配完整笔记书名"><span class="recent-name">testExpandedNoteTitleMatchesShortBookTitle</span><span class="recent-purpose">- 短书名匹配完整笔记书名</span></a>
     </div>
   </div>
 
   <h2>用例明细</h2>
-  <p class="sub">按功能模块分组 · 13 XCTest + 1 XCUITest · 加入时间 2026-12-11</p>
+  <p class="sub">按功能模块分组 · 20 XCTest + 1 XCUITest · 加入时间 2026-12-11 / 2026-12-13</p>
   <div class="tbl-grid">
     <div class="group-h"><span class="dot-badge" style="background:#f85149"></span><span>记录去重与同步残留</span><span class="group-count">8 项</span></div>
     <div class="group-desc">豆瓣想看变成已读、同步删除和隐藏影子产生的过渡记录；保证记录页不重复、回收站不残留旧副本，同时保护手动删除。</div>
@@ -860,6 +860,93 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="test-time">加入 2026-12-11</span>
     </div>
 
+    <div class="group-h"><span class="dot-badge" style="background:#9d7ed8"></span><span>读书笔记同步</span><span class="group-count">6 项</span></div>
+    <div class="group-desc">读取桌面端 notes/book_notes_*.json，只做只读合并展示；不写回云端，不把笔记塞进 SQLite 快照。</div>
+
+    <div class="rel-card issue-card" id="test-book-notes-merge">
+      <div class="rel-title">笔记更新与去重</div>
+      <div class="rel-body">同一 source+source_id 取更新版本，不同 ID 内容完全相同才去重，Kindle 内容映射为笔记正文。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testMergeUpdatesSameSourceAndDeduplicatesExactCopies</code></p>
+        <p><b>场景</b>：两份 Apple Books 笔记、重复内容和一条 Kindle 剪贴。</p>
+        <p><b>执行</b>：<code>BookNotesService.merge(payloads:)</code>。</p>
+        <p><b>断言</b>：更新后的同 ID 内容保留，完全一致的副本只留一条，Kindle 内容可展示。</p>
+        <p><b>覆盖</b>：桌面端笔记合并协议。</p>
+      </div>
+      <span class="status auto">XCTest · 笔记合并</span>
+      <span class="test-time">加入 2026-12-13</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-book-notes-sort">
+      <div class="rel-title">笔记按时间排序</div>
+      <div class="rel-body">笔记按 modified/created 时间倒序，时间相同按书名排序。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testMergeSortsByNewestAndFallsBackToTitle</code></p>
+        <p><b>场景</b>：两条不同日期的 Apple Books 笔记。</p>
+        <p><b>执行</b>：<code>BookNotesService.merge(payloads:)</code>。</p>
+        <p><b>断言</b>：新笔记排在旧笔记之前。</p>
+        <p><b>覆盖</b>：笔记列表展示顺序。</p>
+      </div>
+      <span class="status auto">XCTest · 笔记排序</span>
+      <span class="test-time">加入 2026-12-13</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-book-notes-group">
+      <div class="rel-title">笔记按书名分组</div>
+      <div class="rel-body">将《雪国》与「雪国」等归一化后同名的笔记归入同一组，供可收缩的书名分组展示。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testGroupByNormalizedBookTitle</code></p>
+        <p><b>场景</b>：两条标题分别为《雪国》和「雪国」的 Apple Books 笔记。</p>
+        <p><b>执行</b>：<code>BookNotesService.group(notes)</code>。</p>
+        <p><b>断言</b>：只生成 1 个栏目，包含 2 条笔记。</p>
+        <p><b>覆盖</b>：设置页按书名分组与详情页当前书过滤。</p>
+      </div>
+      <span class="status auto">XCTest · 笔记分组</span>
+      <span class="test-time">加入 2026-12-13</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-book-notes-match">
+      <div class="rel-title">短书名匹配完整笔记书名</div>
+      <div class="rel-body">记录的短书名「证券分析」可匹配 Apple Books 的完整书名，避免详情页错误显示为空。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testExpandedNoteTitleMatchesShortBookTitle</code></p>
+        <p><b>场景</b>：记录标题为「证券分析」，笔记标题为「证券分析：原书第6版」。</p>
+        <p><b>执行</b>：<code>BookNotesService.matches(bookTitle:noteTitle:)</code>。</p>
+        <p><b>断言</b>：完整书名匹配成功；「证券分析入门」不匹配。</p>
+        <p><b>覆盖</b>：记录/豆列/计划详情按当前书名打开笔记。</p>
+      </div>
+      <span class="status auto">XCTest · 笔记书名匹配</span>
+      <span class="test-time">加入 2026-12-13</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-book-notes-dates">
+      <div class="rel-title">混合时间格式排序</div>
+      <div class="rel-body">本地时间与带时区 ISO 时间统一解析后按绝对时间倒序，避免字符串排序错位。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testMergeSortsMixedDateFormats</code></p>
+        <p><b>场景</b>：一条空格分隔的本地时间，一条带时区偏移的 ISO 时间。</p>
+        <p><b>执行</b>：<code>BookNotesService.merge(payloads:)</code>。</p>
+        <p><b>断言</b>：实际时间较新的时区笔记排在前面。</p>
+        <p><b>覆盖</b>：笔记列表和分组的时间排序。</p>
+      </div>
+      <span class="status auto">XCTest · 时间排序</span>
+      <span class="test-time">加入 2026-12-13</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-book-notes-screen">
+      <div class="rel-title">搜索空态与分组折叠</div>
+      <div class="rel-body">视图状态区分搜索无结果、当前书无笔记、快照缺少 notes 文件；分组默认收起并可切换。</div>
+      <div class="case-detail">
+        <p><b>用例</b>：<code>testBookNotesScreenStatesAndCollapse</code></p>
+        <p><b>场景</b>：详情搜索无结果、详情书名无笔记、总览分组状态。</p>
+        <p><b>执行</b>：<code>BookNotesScreenState</code> / <code>BookNotesCollapseState</code>。</p>
+        <p><b>断言</b>：空态类型、详情平铺标记、分组默认收起和展开/收起切换正确。</p>
+        <p><b>覆盖</b>：读书笔记列表视图状态。</p>
+      </div>
+      <span class="status auto">XCTest · 视图状态</span>
+      <span class="test-time">加入 2026-12-13</span>
+    </div>
+
   <h2>覆盖矩阵</h2>
   <div class="card">
     <table>
@@ -871,6 +958,7 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <tr><td>云快照 SQLite 读写</td><td><span class="tag green">1 个用例</span></td><td>临时 SQLite 文件写入/回读</td></tr>
       <tr><td>报告渲染 / 分享</td><td><span class="tag green">2 个用例</span></td><td>ImageRenderer、PNG 落盘、分享 URL</td></tr>
       <tr><td>UI 拖拽</td><td><span class="tag green">1 个用例</span></td><td>模拟器 XCUITest 长按拖拽</td></tr>
+      <tr><td>读书笔记同步</td><td><span class="tag green">6 个用例</span></td><td>notes 合并、去重、排序、书名匹配与视图状态</td></tr>
       <tr><td>真实豆瓣网络 / Cookie</td><td><span class="tag red">不自动测</span></td><td>避免使用真实账号、网络和 Cookie</td></tr>
     </table>
   </div>

@@ -1,0 +1,477 @@
+import Foundation
+
+enum BookNoteSource: String, Hashable, Sendable {
+    case appleBooks = "apple_books"
+    case kindle = "kindle"
+    case unknown
+
+    var label: String {
+        switch self {
+        case .appleBooks: L10n.Notes.sourceAppleBooks
+        case .kindle: L10n.Notes.sourceKindle
+        case .unknown: L10n.Notes.sourceUnknown
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .appleBooks: "book.closed.fill"
+        case .kindle: "text.book.closed.fill"
+        case .unknown: "quote.bubble.fill"
+        }
+    }
+}
+
+struct BookNote: Identifiable, Hashable, Sendable {
+    var id: String
+    var source: BookNoteSource
+    var sourceID: String
+    var assetID: String
+    var title: String
+    var authors: String
+    var kind: String
+    var selectedText: String
+    var note: String
+    var location: String
+    var page: String = ""
+    var createdAt: String
+    var modifiedAt: String
+
+    var dateText: String {
+        let value = modifiedAt.isEmpty ? createdAt : modifiedAt
+        guard value.count >= 10 else { return value }
+        return String(value.prefix(10))
+    }
+
+    var kindLabel: String {
+        switch kind.lowercased() {
+        case "highlight": L10n.Notes.kindHighlight
+        case "note": L10n.Notes.kindNote
+        case "bookmark": L10n.Notes.kindBookmark
+        default: kind.isEmpty ? L10n.Notes.kindNote : kind
+        }
+    }
+
+    var searchText: String {
+        [title, authors, selectedText, note].joined(separator: " ").lowercased()
+    }
+}
+
+struct BookNoteGroup: Identifiable, Sendable {
+    var id: String
+    var title: String
+    var authors: String
+    var notes: [BookNote]
+}
+
+struct BookNotesLoadResult: Sendable {
+    var notes: [BookNote]
+    var fileCount: Int
+    var devices: [String]
+    var snapshotNoteCount: Int
+    var invalidFileCount = 0
+}
+
+enum BookNotesEmptyState: Equatable {
+    case none
+    case snapshotOnly(Int)
+    case empty
+    case bookEmpty
+    case noResult
+}
+
+struct BookNotesCollapseState: Equatable {
+    private(set) var collapsed: Set<String>
+
+    init(collapsed: Set<String> = []) {
+        self.collapsed = collapsed
+    }
+
+    static func allCollapsed(_ ids: [String]) -> BookNotesCollapseState {
+        BookNotesCollapseState(collapsed: Set(ids))
+    }
+
+    func isCollapsed(_ id: String) -> Bool {
+        collapsed.contains(id)
+    }
+
+    mutating func toggle(_ id: String) {
+        if collapsed.contains(id) {
+            collapsed.remove(id)
+        } else {
+            collapsed.insert(id)
+        }
+    }
+
+    mutating func collapse(_ id: String) {
+        collapsed.insert(id)
+    }
+
+    mutating func expandAll() {
+        collapsed.removeAll()
+    }
+}
+
+struct BookNotesScreenState {
+    let scopedNotes: [BookNote]
+    let visibleNotes: [BookNote]
+    let groups: [BookNoteGroup]
+    let isFlatDetail: Bool
+    let emptyState: BookNotesEmptyState
+
+    init(result: BookNotesLoadResult?, bookTitle: String?, query: String) {
+        let allNotes = result?.notes ?? []
+        let scoped: [BookNote]
+        if let bookTitle {
+            let target = BookNotesService.normalizedTitle(bookTitle)
+            scoped = target.isEmpty ? [] : allNotes.filter {
+                BookNotesService.matches(bookTitle: bookTitle, noteTitle: $0.title)
+            }
+        } else {
+            scoped = allNotes
+        }
+
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let visible = keyword.isEmpty ? scoped : scoped.filter { $0.searchText.contains(keyword) }
+        let hasAnyNotes = !allNotes.isEmpty
+        let hasScopedNotes = !scoped.isEmpty
+        let snapshotNotes = result?.snapshotNoteCount ?? 0
+        let fileCount = result?.fileCount ?? 0
+
+        self.scopedNotes = scoped
+        self.visibleNotes = visible
+        self.groups = BookNotesService.group(visible)
+        self.isFlatDetail = bookTitle != nil
+        if !visible.isEmpty {
+            self.emptyState = .none
+        } else if snapshotNotes > 0 && !hasAnyNotes && fileCount == 0 {
+            self.emptyState = .snapshotOnly(snapshotNotes)
+        } else if !hasAnyNotes {
+            self.emptyState = .empty
+        } else if bookTitle != nil && !hasScopedNotes {
+            self.emptyState = .bookEmpty
+        } else {
+            self.emptyState = .noResult
+        }
+    }
+}
+
+enum BookNotesError: LocalizedError, Sendable {
+    case noFolder
+    case readFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noFolder: L10n.Notes.noFolderDetail
+        case .readFailed(let message): message
+        }
+    }
+}
+
+enum BookNotesService {
+    nonisolated static let directoryName = "notes"
+    nonisolated static let filePrefix = "book_notes_"
+
+    static func load() async throws -> BookNotesLoadResult {
+        guard let snapshots = try CloudSyncService.snapshotsDirectory(create: false) else {
+            throw BookNotesError.noFolder
+        }
+        let unknownTitle = L10n.Notes.unknownBook
+        return try await Task.detached(priority: .userInitiated) {
+            try loadFiles(in: snapshots, unknownTitle: unknownTitle)
+        }.value
+    }
+
+    nonisolated private static func loadFiles(in snapshots: URL, unknownTitle: String) throws -> BookNotesLoadResult {
+        let directory = snapshots.appendingPathComponent(directoryName, isDirectory: true)
+        let snapshotNoteCount = snapshotNoteCount(in: snapshots)
+        guard FileManager.default.fileExists(atPath: directory.path) else {
+            return BookNotesLoadResult(
+                notes: [],
+                fileCount: 0,
+                devices: [],
+                snapshotNoteCount: snapshotNoteCount
+            )
+        }
+
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: nil
+            )
+            .filter { $0.lastPathComponent.hasPrefix(filePrefix) && $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        } catch {
+            throw BookNotesError.readFailed(error.localizedDescription)
+        }
+
+        var payloads: [[String: Any]] = []
+        var devices: [String] = []
+        var invalidFileCount = 0
+        for file in files {
+            do {
+                let data = try Data(contentsOf: file)
+                guard let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      payload["notes"] is [[String: Any]] else {
+                    invalidFileCount += 1
+                    continue
+                }
+                payloads.append(payload)
+                if let device = payload["device"] as? [String: Any],
+                   let name = device["name"] as? String, !name.isEmpty {
+                    devices.append(name)
+                }
+            } catch {
+                invalidFileCount += 1
+            }
+        }
+
+        return BookNotesLoadResult(
+            notes: merge(payloads: payloads, unknownTitle: unknownTitle),
+            fileCount: files.count,
+            devices: Array(Set(devices)).sorted(),
+            snapshotNoteCount: snapshotNoteCount,
+            invalidFileCount: invalidFileCount
+        )
+    }
+
+    nonisolated private static func snapshotNoteCount(in directory: URL) -> Int {
+        let manifest = directory.appendingPathComponent("latest.json")
+        guard let data = try? Data(contentsOf: manifest),
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let counts = payload["counts"] as? [String: Any] else {
+            return 0
+        }
+        return (counts["book_annotations"] as? NSNumber)?.intValue ?? 0
+    }
+
+    static func group(_ notes: [BookNote]) -> [BookNoteGroup] {
+        var buckets: [String: [BookNote]] = [:]
+        for note in notes {
+            let key = normalizedTitle(note.title)
+            buckets[key.isEmpty ? "unknown" : key, default: []].append(note)
+        }
+        return buckets.map { key, value in
+            let ordered = sortNotes(value)
+            return BookNoteGroup(
+                id: key,
+                title: ordered.first?.title ?? L10n.Notes.unknownBook,
+                authors: ordered.first(where: { !$0.authors.isEmpty })?.authors ?? "",
+                notes: ordered
+            )
+        }
+        .sorted {
+            guard let left = $0.notes.first, let right = $1.notes.first else {
+                return $0.title.localizedStandardCompare($1.title) == .orderedAscending
+            }
+            return compareNotes(left, right)
+        }
+    }
+
+    static func normalizedTitle(_ value: String) -> String {
+        value.lowercased().unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) || isCJK($0) }
+            .map(String.init)
+            .joined()
+    }
+
+    static func matches(bookTitle: String, noteTitle: String) -> Bool {
+        let book = stripTitleWrappers(bookTitle)
+        let note = stripTitleWrappers(noteTitle)
+        let target = normalizedTitle(book)
+        let candidate = normalizedTitle(note)
+        guard target.count >= 2, !candidate.isEmpty else { return target == candidate }
+        if candidate == target { return true }
+        let bookLower = book.lowercased()
+        let noteLower = note.lowercased()
+        if noteLower.hasPrefix(bookLower) {
+            return isTitleSuffix(noteLower.dropFirst(bookLower.count))
+        }
+        if bookLower.hasPrefix(noteLower) {
+            return isTitleSuffix(bookLower.dropFirst(noteLower.count))
+        }
+        return false
+    }
+
+    private static func stripTitleWrappers(_ value: String) -> String {
+        let wrappers = CharacterSet(charactersIn: "《》「」『』“”\"'")
+        return value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: wrappers)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func isTitleSuffix(_ suffix: Substring) -> Bool {
+        let closingWrappers = CharacterSet(charactersIn: "》」』”\"'")
+        let trimmed = suffix
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: closingWrappers)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first else { return true }
+        return "：:（(【[·-—– ".contains(first)
+    }
+
+    private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x3040...0x30FF, 0xAC00...0xD7AF:
+            return true
+        default:
+            return false
+        }
+    }
+
+    nonisolated private static func exactKey(for note: BookNote) -> String {
+        [
+            note.source.rawValue, note.title, note.assetID, note.kind,
+            note.selectedText, note.note, note.location, note.page,
+            note.createdAt, note.modifiedAt,
+        ].joined(separator: "\u{1F}")
+    }
+
+    nonisolated static func merge(payloads: [[String: Any]], unknownTitle: String = "未命名书籍") -> [BookNote] {
+        var byKey: [String: BookNote] = [:]
+        var exact = Set<String>()
+
+        for payload in payloads {
+            guard let rawNotes = payload["notes"] as? [[String: Any]] else { continue }
+            for raw in rawNotes {
+                guard let note = parse(raw, unknownTitle: unknownTitle) else { continue }
+                let key = "\(note.source.rawValue)|\(note.sourceID)"
+                let noteExact = exactKey(for: note)
+
+                if let existing = byKey[key] {
+                    if isNewer(note, than: existing) {
+                        exact.remove(exactKey(for: existing))
+                        exact.insert(noteExact)
+                        byKey[key] = note
+                    }
+                    continue
+                }
+                guard exact.insert(noteExact).inserted else { continue }
+                byKey[key] = note
+            }
+        }
+
+        return sortNotes(Array(byKey.values))
+    }
+
+    nonisolated private static func parse(_ raw: [String: Any], unknownTitle: String) -> BookNote? {
+        let sourceRaw = string(raw["source"]).lowercased()
+        let source: BookNoteSource
+        switch sourceRaw {
+        case BookNoteSource.appleBooks.rawValue: source = .appleBooks
+        case BookNoteSource.kindle.rawValue: source = .kindle
+        default: source = .unknown
+        }
+
+        let selected = source == .kindle ? string(raw["content"]) : string(raw["selected_text"])
+        let note = string(raw["note"])
+        guard !selected.isEmpty || !note.isEmpty else { return nil }
+
+        let createdAt = string(raw["created_at"]).ifEmpty(string(raw["added_at"]))
+        let modifiedAt = string(raw["modified_at"]).ifEmpty(createdAt)
+        let title = string(raw["title"]).ifEmpty(unknownTitle)
+        let assetID = string(raw["asset_id"])
+        let location = string(raw["location"])
+        let fallbackID = [assetID, title, location, selected, note, createdAt, modifiedAt]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\u{1F}")
+        let sourceID = string(raw["source_id"])
+            .ifEmpty(string(raw["fingerprint"]))
+            .ifEmpty(fallbackID)
+            .ifEmpty(title)
+        let id = "\(source.rawValue)|\(sourceID)"
+
+        return BookNote(
+            id: id,
+            source: source,
+            sourceID: sourceID,
+            assetID: assetID,
+            title: title,
+            authors: string(raw["authors"]),
+            kind: string(raw["kind"]),
+            selectedText: selected,
+            note: note,
+            location: location,
+            page: string(raw["page"]),
+            createdAt: createdAt,
+            modifiedAt: modifiedAt
+        )
+    }
+
+    nonisolated private static func isNewer(_ lhs: BookNote, than rhs: BookNote) -> Bool {
+        if let left = noteSortDate(lhs), let right = noteSortDate(rhs), left != right {
+            return left > right
+        }
+        return noteTimestamp(lhs) > noteTimestamp(rhs)
+    }
+
+    nonisolated private static func sortNotes(_ notes: [BookNote]) -> [BookNote] {
+        notes
+            .map { (note: $0, date: noteSortDate($0), timestamp: noteTimestamp($0)) }
+            .sorted { lhs, rhs in
+                if let left = lhs.date, let right = rhs.date, left != right {
+                    return left > right
+                }
+                if lhs.timestamp != rhs.timestamp { return lhs.timestamp > rhs.timestamp }
+                return lhs.note.title.localizedStandardCompare(rhs.note.title) == .orderedAscending
+            }
+            .map(\.note)
+    }
+
+    nonisolated private static func compareNotes(_ lhs: BookNote, _ rhs: BookNote) -> Bool {
+        if let left = noteSortDate(lhs), let right = noteSortDate(rhs), left != right {
+            return left > right
+        }
+        let left = noteTimestamp(lhs)
+        let right = noteTimestamp(rhs)
+        if left != right { return left > right }
+        return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+    }
+
+    nonisolated private static func noteSortDate(_ note: BookNote) -> Date? {
+        parseDate(note.modifiedAt) ?? parseDate(note.createdAt)
+    }
+
+    nonisolated private static func parseDate(_ value: String) -> Date? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        for format in [
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd",
+        ] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: trimmed) { return date }
+        }
+
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso.date(from: trimmed) { return date }
+        iso.formatOptions = [.withInternetDateTime]
+        return iso.date(from: trimmed)
+    }
+
+    nonisolated private static func noteTimestamp(_ note: BookNote) -> String {
+        note.modifiedAt.isEmpty ? note.createdAt : note.modifiedAt
+    }
+
+    nonisolated private static func string(_ value: Any?) -> String {
+        switch value {
+        case let value as String: value
+        case let value as NSNumber: value.stringValue
+        default: ""
+        }
+    }
+}
+
+private extension String {
+    nonisolated func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
+}

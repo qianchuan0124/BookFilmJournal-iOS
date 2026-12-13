@@ -30,6 +30,7 @@ struct SyncCounts: Hashable {
     var movieMeta = 0
     var ignoredSubjects = 0
     var purgedRecords = 0
+    var bookAnnotations = 0
 
     init() {}
 
@@ -46,6 +47,7 @@ struct SyncCounts: Hashable {
         movieMeta = values["movie_meta"] ?? 0
         ignoredSubjects = values["ignored_subjects"] ?? 0
         purgedRecords = values["purged_records"] ?? 0
+        bookAnnotations = values["book_annotations"] ?? 0
     }
 
     var dictionary: [String: Int] {
@@ -61,12 +63,16 @@ struct SyncCounts: Hashable {
             "book_meta": bookMeta,
             "movie_meta": movieMeta,
             "ignored_subjects": ignoredSubjects,
-            "purged_records": purgedRecords
+            "purged_records": purgedRecords,
+            "book_annotations": bookAnnotations
         ]
     }
 
     var summary: String {
-        let base = L10n.Cloud.snapshotSummary(String(describing: records), String(describing: doulists), String(describing: planFolders))
+        var base = L10n.Cloud.snapshotSummary(String(describing: records), String(describing: doulists), String(describing: planFolders))
+        if bookAnnotations > 0 {
+            base += " · \(L10n.Cloud.snapshotNotesSummary(String(describing: bookAnnotations)))"
+        }
         guard ignoredSubjects > 0 || purgedRecords > 0 else { return base }
         return "\(base) · \(L10n.Cloud.snapshotMarkerSummary(String(describing: ignoredSubjects), String(describing: purgedRecords)))"
     }

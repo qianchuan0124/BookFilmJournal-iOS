@@ -316,6 +316,7 @@ struct PlanItemDetailSheet: View {
     @State private var pagesText: String
     @State private var wordsText: String
     @State private var durationText: String
+    @State private var showNotes = false
 
     init(item: PlanItem) {
         self.item = item
@@ -399,6 +400,15 @@ struct PlanItemDetailSheet: View {
                     }
                 }
 
+                if item.mediaType == .book {
+                    Button {
+                        showNotes = true
+                    } label: {
+                        Label(L10n.Notes.title, systemImage: "quote.bubble.fill")
+                    }
+                    .buttonStyle(OutlineButtonStyle(height: 44, radius: 12, font: .system(size: 15, weight: .semibold)))
+                }
+
                 Button {
                     store.updatePlanItemStats(
                         id: item.id,
@@ -421,6 +431,10 @@ struct PlanItemDetailSheet: View {
                 .buttonStyle(GoldButtonStyle(height: 44, radius: 12, font: .system(size: 15, weight: .semibold)))
             }
             .padding(.horizontal, 16)
+        }
+        .sheet(isPresented: $showNotes) {
+            BookNotesView(bookTitle: item.title, closesSheet: true)
+                .presentationDetents([.large])
         }
     }
 }

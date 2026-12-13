@@ -135,6 +135,10 @@ struct SettingsView: View {
                         settingsRow(icon: "doc.text.fill", color: Color(hex: 0x8A6FBE), title: L10n.Settings.wordCount, value: wordsText)
                     }
                     .buttonStyle(.plain)
+                    Button { router.push(.bookNotes) } label: {
+                        settingsRow(icon: "quote.bubble.fill", color: Color(hex: 0x9D7ED8), title: L10n.Notes.title, value: L10n.Notes.entryHint)
+                    }
+                    .buttonStyle(.plain)
                     Button { router.push(.recycleBin) } label: {
                         settingsRow(icon: "trash.fill", color: Theme.danger, title: L10n.Settings.recycleBin, value: L10n.Settings.countSuffix(String(describing: store.deletedRecords.count)))
                     }

@@ -281,6 +281,7 @@ struct DoulistItemEditor: View {
     @State private var pagesText: String
     @State private var wordsText: String
     @State private var isRead: Bool
+    @State private var showNotes = false
 
     init(item: DoulistItem, onSaved: (() -> Void)? = nil) {
         self.item = item
@@ -342,6 +343,17 @@ struct DoulistItemEditor: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
 
+                if item.mediaType == .book {
+                    Button {
+                        showNotes = true
+                    } label: {
+                        Label(L10n.Notes.title, systemImage: "quote.bubble.fill")
+                    }
+                    .buttonStyle(OutlineButtonStyle(height: 42, radius: 11, foreground: Theme.goldDeep))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                }
+
                 Text(L10n.Doulist.localItemHint)
                     .font(.appCaption)
                     .foregroundStyle(Theme.text3)
@@ -349,6 +361,10 @@ struct DoulistItemEditor: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
             }
+        }
+        .sheet(isPresented: $showNotes) {
+            BookNotesView(bookTitle: item.title, closesSheet: true)
+                .presentationDetents([.large])
         }
     }
 

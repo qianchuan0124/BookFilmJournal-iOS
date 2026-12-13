@@ -117,6 +117,7 @@ struct NavHeader: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     var backLabel: String? = nil
+    var leftIcon: String? = "chevron.left"
     var trailing: AnyView? = nil
     var textColor: Color = Theme.text
     var accentColor: Color = Theme.gold
@@ -132,8 +133,10 @@ struct NavHeader: View {
                     dismiss()
                 } label: {
                     HStack(spacing: 2) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 17, weight: .semibold))
+                        if let leftIcon {
+                            Image(systemName: leftIcon)
+                                .font(.system(size: 17, weight: .semibold))
+                        }
                         if let backLabel {
                             Text(backLabel)
                                 .font(.system(size: 16))

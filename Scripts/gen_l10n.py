@@ -24,11 +24,12 @@ NAMESPACES = {
     "wordcount": "WordCount",
     "explore": "Explore",
     "cloud": "Cloud",
+    "notes": "Notes",
     "data": "Data",
     "recycle": "Recycle",
     "toast": "Toast",
 }
-ORDER = ["Common", "Theme", "Auth", "Error", "Tab", "Media", "Stats", "Records", "Doulist", "Plan", "Report", "Settings", "Sync", "WordCount", "Explore", "Cloud", "Data", "Recycle", "Toast"]
+ORDER = ["Common", "Theme", "Auth", "Error", "Tab", "Media", "Stats", "Records", "Doulist", "Plan", "Report", "Settings", "Sync", "WordCount", "Explore", "Cloud", "Notes", "Data", "Recycle", "Toast"]
 LINE = re.compile(r'^\s*"([^"]+)"\s*=\s*"(.*)";\s*$')
 
 def camel(name: str) -> str:

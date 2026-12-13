@@ -82,6 +82,8 @@ struct RootView: View {
             WordCountView()
         case .dataTransfer:
             DataTransferView()
+        case .bookNotes:
+            BookNotesView()
         case .recycleBin:
             RecycleBinView()
         case .reportPreview(let query):

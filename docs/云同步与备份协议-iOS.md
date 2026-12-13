@@ -1,4 +1,4 @@
-# iOS 云同步与备份协议 v1.4
+# iOS 云同步与备份协议 v1.6
 
 本文是「书影记录」iOS 端（`BookFilmJournal-iOS`）的云同步与备份协议。
 
@@ -246,6 +246,56 @@ iOS 从 v1.3 起维护桌面协议中的两张抑制表，并随快照同步：
 
 历史数据中的旧 `deletedAt = sync` 重复项会在下次启动或同步时清理；不会删除没有活跃对应项的正常回收站记录。
 
+### 4.7 读书笔记同步（桌面端 notes JSON）
+
+桌面端新增了读书笔记同步协议，但 `book_annotations` / `kindle_clippings` 仍是桌面端本机表，**不写入 SQLite 快照**。桌面端生成/恢复快照时会自动写出或合并 notes JSON；iOS 通过同步目录下的 notes 文件只读展示：
+
+```text
+<同步目录>/书影记录/notes/book_notes_<设备标记>.json
+```
+
+文件结构：
+
+```json
+{
+  "version": 1,
+  "exported_at": "2026-12-13 11:30:00",
+  "device": {"tag": "c3d4", "name": "MacBook", "platform": "macOS", "arch": "arm64"},
+  "notes": [
+    {
+      "source": "apple_books",
+      "source_id": "ZANNOTATIONUUID",
+      "asset_id": "B165...",
+      "title": "证券分析",
+      "authors": "本杰明·格雷厄姆",
+      "kind": "highlight",
+      "selected_text": "……",
+      "note": "",
+      "location": "epubcfi(...)",
+      "created_at": "2026-12-10 20:46:46",
+      "modified_at": "2026-12-10 20:46:48"
+    }
+  ]
+}
+```
+
+合并规则：
+
+- 每条以 `source + source_id` 为主键；同一主键取 modified/created 时间更新的版本；
+- 不同 ID 但内容完全一致的条目去重，字段对比包含 source、书名、asset、kind、正文、备注、位置、时间和页码；
+- 其余条目全部保留，不因 ID 不同强行合并；
+- Kindle 条目使用 `content` 作为正文、`added_at` 作为时间；
+- iOS 只读，不写 notes JSON、不修改桌面端 SQLite 的 `book_annotations`；
+- 桌面端不再提供独立「同步图书笔记」入口，生成快照时自动导出本机 notes，恢复快照时自动合并 notes。
+
+iOS 入口：**设置 → 读书笔记**，也可从读书记录、豆列书籍条目和计划书籍详情进入。进入时读取全部 `book_notes_*.json`，按笔记时间倒序展示，可按书名、作者、正文或备注搜索。桌面端更新笔记并生成新快照后，在 iOS 点击刷新即可看到新内容。
+
+与快照恢复的关系：
+
+- SQLite 快照中的 `book_annotations` 只是桌面端本机表，不会随快照恢复；
+- 快照 sidecar 的 `bookAnnotations` 和 `latest.json.counts.book_annotations` 仅供展示笔记数量，不能替代 notes JSON；
+- 桌面端恢复快照会自动合并 notes JSON；iOS 恢复 SQLite 快照后打开/刷新「读书笔记」即可读取同步目录中的 notes 文件。
+
 ## 5. 清单 `latest.json`
 
 与桌面端字段一致：
@@ -471,3 +521,5 @@ App 回到前台时检查，满足以下全部条件才恢复：
 - v1.2：快照保留真实豆瓣豆列 ID；恢复/导入/同步后按豆瓣 ID 优先、归一化标题兜底去重；明确头像 URL、探索空间远程配置源不参与同步。
 - v1.3：iOS 实现 `ignored_subjects` / `purged_records`；快照读写、恢复覆盖、换源/彻底删除维护、同步/导入消费，写入 `snapshot_marks_version` 并兼容旧 iOS 快照的标记保护；Excel 补齐 5 张回收站表、豆列真实 ID 和桌面端字段合并；sidecar 时间字段统一为 2001 起秒数并兼容 ISO8601 读取。
 - v1.4：增加记录去重与同步删除残留清理；启动、豆瓣同步、云恢复后调用 `LibraryStore.reconcileRecords()`，清理已读替代旧想看产生的影子和回收站重复项；新增 `BookFilmJournal-iOSTests` 单元测试与 `Scripts/run_tests.sh`。
+- v1.5：兼容桌面端 notes JSON 读书笔记同步；新增只读「读书笔记」入口，支持 Apple Books/Kindle 笔记合并、去重、排序和搜索；兼容 `book_annotations` 数量字段，但笔记正文仍不随 SQLite 快照恢复。
+- v1.6：适配桌面端自动 notes 同步（生成快照自动导出、恢复快照自动合并）；iOS 读书笔记入口覆盖记录/豆列/计划书籍详情，并在快照有笔记但 notes JSON 缺失时提示。

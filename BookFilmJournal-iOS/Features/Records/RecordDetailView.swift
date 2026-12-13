@@ -13,6 +13,7 @@ struct RecordDetailView: View {
 
     @State private var showEdit = false
     @State private var showResource = false
+    @State private var showNotes = false
     @State private var showCoverPicker = false
     @State private var showCoverPreview = false
     @State private var toast: String?
@@ -37,6 +38,9 @@ struct RecordDetailView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         detailTop(record)
                         resourceCard(record)
+                        if record.mediaType == .book {
+                            bookNotesCard(record)
+                        }
                         sectionTitle(L10n.Records.thoughts, trailing: record.comment.isEmpty ? nil : (toast == L10n.Records.copied ? L10n.Records.copied : L10n.Records.copy)) {
                             if !record.comment.isEmpty {
                                 #if canImport(UIKit)
@@ -115,6 +119,10 @@ struct RecordDetailView: View {
                 }
                 .sheet(isPresented: $showResource) {
                     ResourceSheet(record: record)
+                        .presentationDetents([.large])
+                }
+                .sheet(isPresented: $showNotes) {
+                    BookNotesView(bookTitle: record.title, closesSheet: true)
                         .presentationDetents([.large])
                 }
                 .sheet(isPresented: $showCoverPicker) {
@@ -212,6 +220,45 @@ struct RecordDetailView: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Theme.border).frame(height: 1)
         }
+    }
+
+    private func bookNotesCard(_ record: MediaRecord) -> some View {
+        Button {
+            showNotes = true
+        } label: {
+            HStack(spacing: 11) {
+                Image(systemName: "quote.bubble.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.goldDeep)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.goldSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.Notes.title)
+                        .font(.appBodySmall)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Theme.text)
+                    Text(L10n.Notes.entryHint)
+                        .font(.appCaption)
+                        .foregroundStyle(Theme.text3)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.text4)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Theme.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(Theme.border, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 10)
     }
 
     private func resourceCard(_ record: MediaRecord) -> some View {

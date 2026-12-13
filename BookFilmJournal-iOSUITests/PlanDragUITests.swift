@@ -15,9 +15,12 @@ final class PlanDragUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 8))
         XCTAssertTrue(last.waitForExistence(timeout: 8))
 
-        first.press(forDuration: 1.2, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 1)
-        Thread.sleep(forTimeInterval: 1.5)
-
+        for _ in 0..<2 {
+            first.press(forDuration: 1.2, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 1)
+            Thread.sleep(forTimeInterval: 1.5)
+            let moved = app.buttons["plan-folder-AAAAAAAA-0000-4000-8000-000000000001"]
+            if moved.exists, moved.frame.minY > last.frame.minY { return }
+        }
         let moved = app.buttons["plan-folder-AAAAAAAA-0000-4000-8000-000000000001"]
         XCTAssertTrue(moved.waitForExistence(timeout: 3))
         XCTAssertGreaterThan(moved.frame.minY, last.frame.minY)

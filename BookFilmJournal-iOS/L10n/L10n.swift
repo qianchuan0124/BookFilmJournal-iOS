@@ -380,14 +380,6 @@ enum L10n {
         static let local = L10nCore.string("records_local")
         /// 本地日期
         static let localDate = L10nCore.string("records_localDate")
-        /// 观影时间
-        static let watchedDate = L10nCore.string("records_watchedDate")
-        /// 想看时间
-        static let wishDate = L10nCore.string("records_wishDate")
-        /// 已读时间
-        static let readDate = L10nCore.string("records_readDate")
-        /// 想读时间
-        static let toReadDate = L10nCore.string("records_toReadDate")
         /// 本机 Keychain
         static let localKeychain = L10nCore.string("records_localKeychain")
         /// 定位
@@ -468,6 +460,8 @@ enum L10n {
         static let privateDoulist = L10nCore.string("records_privateDoulist")
         /// 评分
         static let rating = L10nCore.string("records_rating")
+        /// 已读时间
+        static let readDate = L10nCore.string("records_readDate")
         /// 最近搜索
         static let recentSearches = L10nCore.string("records_recentSearches")
         /// 搜索后会记录在这里
@@ -484,6 +478,8 @@ enum L10n {
         static let recordStatus = L10nCore.string("records_recordStatus")
         /// 记录已更新
         static let recordUpdated = L10nCore.string("records_recordUpdated")
+        /// 首映日期
+        static let releaseDate = L10nCore.string("records_releaseDate")
         /// 重新登录
         static let relogin = L10nCore.string("records_relogin")
         /// 资源
@@ -546,8 +542,6 @@ enum L10n {
         static func siteSummary(_ p1: Any, _ p2: Any) -> String {
             L10nCore.string("records_siteSummary", String(describing: p1), String(describing: p2))
         }
-        /// 首映日期
-        static let releaseDate = L10nCore.string("records_releaseDate")
         /// 来源
         static let source = L10nCore.string("records_source")
         /// 太空
@@ -596,6 +590,8 @@ enum L10n {
         static let titleAutoFill = L10nCore.string("records_titleAutoFill")
         /// 标题
         static let titleLabel = L10nCore.string("records_titleLabel")
+        /// 想读时间
+        static let toReadDate = L10nCore.string("records_toReadDate")
         /// 共 %@ 条
         static func totalCount(_ p1: Any) -> String {
             L10nCore.string("records_totalCount", String(describing: p1))
@@ -606,8 +602,12 @@ enum L10n {
         static let volcano = L10nCore.string("records_volcano")
         /// 流浪地球
         static let wanderingEarth = L10nCore.string("records_wanderingEarth")
+        /// 观影时间
+        static let watchedDate = L10nCore.string("records_watchedDate")
         /// 山野
         static let wilderness = L10nCore.string("records_wilderness")
+        /// 想看时间
+        static let wishDate = L10nCore.string("records_wishDate")
         /// 字数 %@
         static func wordCountHint(_ p1: Any) -> String {
             L10nCore.string("records_word_count_hint", String(describing: p1))
@@ -732,16 +732,6 @@ enum L10n {
     enum Plan {
         /// 添加
         static let addButton = L10nCore.string("plan_addButton")
-        /// 添加到计划
-        static let addToPlan = L10nCore.string("plan_addToPlan")
-        /// 选择计划
-        static let choosePlan = L10nCore.string("plan_choosePlan")
-        /// 还没有对应计划，请先在计划页创建
-        static let noPlanFolders = L10nCore.string("plan_noPlanFolders")
-        /// 已在计划中
-        static let alreadyInPlan = L10nCore.string("plan_alreadyInPlan")
-        /// 已添加到计划
-        static let addedToPlan = L10nCore.string("plan_addedToPlan")
         /// 从豆列添加
         static let addFromDoulist = L10nCore.string("plan_addFromDoulist")
         /// 已在其他计划中的条目会给出提示；同一计划内不可重复添加。
@@ -754,6 +744,8 @@ enum L10n {
         }
         /// )添加
         static let addSuffix = L10nCore.string("plan_addSuffix")
+        /// 添加到计划
+        static let addToPlan = L10nCore.string("plan_addToPlan")
         /// 从%@添加
         static func addWishTitle(_ p1: Any) -> String {
             L10nCore.string("plan_add_wish_title", String(describing: p1))
@@ -762,16 +754,22 @@ enum L10n {
         static func addedCount(_ p1: Any) -> String {
             L10nCore.string("plan_added_count", String(describing: p1))
         }
+        /// 已添加到计划
+        static let addedToPlan = L10nCore.string("plan_addedToPlan")
         /// 全部
         static let all = L10nCore.string("plan_all")
         /// 全部 %@
         static func allCount(_ p1: Any) -> String {
             L10nCore.string("plan_all_count", String(describing: p1))
         }
+        /// 已在计划中
+        static let alreadyInPlan = L10nCore.string("plan_alreadyInPlan")
         /// 读书计划
         static let book = L10nCore.string("plan_book")
         /// 选择豆列
         static let chooseDoulist = L10nCore.string("plan_chooseDoulist")
+        /// 选择计划
+        static let choosePlan = L10nCore.string("plan_choosePlan")
         /// 已完成
         static let completed = L10nCore.string("plan_completed")
         /// 创建
@@ -856,6 +854,8 @@ enum L10n {
         static let new = L10nCore.string("plan_new")
         /// 还没有条目
         static let noItems = L10nCore.string("plan_noItems")
+        /// 还没有对应计划，请先在计划页创建
+        static let noPlanFolders = L10nCore.string("plan_noPlanFolders")
         /// 还没有同步豆列
         static let noSyncedDoulist = L10nCore.string("plan_noSyncedDoulist")
         /// 没有可添加的%@记录
@@ -1564,6 +1564,10 @@ enum L10n {
         }
         /// 快照尚未下载到本机
         static let snapshotNotDownloaded = L10nCore.string("cloud_snapshot_not_downloaded")
+        /// 笔记 %@
+        static func snapshotNotesSummary(_ p1: Any) -> String {
+            L10nCore.string("cloud_snapshot_notes_summary", String(describing: p1))
+        }
         /// %@ 条记录 · %@ 个豆列 · %@ 个计划
         static func snapshotSummary(_ p1: Any, _ p2: Any, _ p3: Any) -> String {
             L10nCore.string("cloud_snapshot_summary", String(describing: p1), String(describing: p2), String(describing: p3))
@@ -1588,6 +1592,61 @@ enum L10n {
         static func writeSnapshotFailed(_ p1: Any) -> String {
             L10nCore.string("cloud_write_snapshot_failed", String(describing: p1))
         }
+    }
+
+    enum Notes {
+        /// 桌面端同步的笔记里没有匹配到这本书。
+        static let bookEmptyDetail = L10nCore.string("notes_bookEmptyDetail")
+        /// 这本书还没有读书笔记
+        static let bookEmptyTitle = L10nCore.string("notes_bookEmptyTitle")
+        /// 桌面端生成或恢复快照时会自动写入 notes JSON；请确认桌面端已升级并生成新快照，然后回来刷新。
+        static let emptyDetail = L10nCore.string("notes_emptyDetail")
+        /// 还没有读书笔记
+        static let emptyTitle = L10nCore.string("notes_emptyTitle")
+        /// 桌面端同步
+        static let entryHint = L10nCore.string("notes_entryHint")
+        /// 有 %@ 个笔记文件无法读取，已跳过。
+        static func invalidFilesWarning(_ p1: Any) -> String {
+            L10nCore.string("notes_invalidFilesWarning", String(describing: p1))
+        }
+        /// 书签
+        static let kindBookmark = L10nCore.string("notes_kindBookmark")
+        /// 划线
+        static let kindHighlight = L10nCore.string("notes_kindHighlight")
+        /// 笔记
+        static let kindNote = L10nCore.string("notes_kindNote")
+        /// 读取读书笔记失败
+        static let loadFailed = L10nCore.string("notes_loadFailed")
+        /// 读取读书笔记…
+        static let loading = L10nCore.string("notes_loading")
+        /// 请先在设置 → 云同步选择 iCloud Drive 或文件 App 目录。
+        static let noFolderDetail = L10nCore.string("notes_noFolderDetail")
+        /// 试试其他书名、作者或内容关键词。
+        static let noResultDetail = L10nCore.string("notes_noResultDetail")
+        /// 没有匹配的笔记
+        static let noResultTitle = L10nCore.string("notes_noResultTitle")
+        /// 搜索书名、作者或内容
+        static let searchPlaceholder = L10nCore.string("notes_searchPlaceholder")
+        /// 桌面快照显示 %@ 条笔记；桌面端生成或恢复快照时会自动写入 notes JSON，请确认桌面端已升级并重新同步。
+        static func snapshotOnlyDetail(_ p1: Any) -> String {
+            L10nCore.string("notes_snapshotOnlyDetail", String(describing: p1))
+        }
+        /// 快照里有笔记，但还没有同步文件
+        static let snapshotOnlyTitle = L10nCore.string("notes_snapshotOnlyTitle")
+        /// Apple Books
+        static let sourceAppleBooks = L10nCore.string("notes_sourceAppleBooks")
+        /// Kindle
+        static let sourceKindle = L10nCore.string("notes_sourceKindle")
+        /// 未知来源
+        static let sourceUnknown = L10nCore.string("notes_sourceUnknown")
+        /// %@ 条笔记 · 来自桌面端同步
+        static func subtitle(_ p1: Any) -> String {
+            L10nCore.string("notes_subtitle", String(describing: p1))
+        }
+        /// 读书笔记
+        static let title = L10nCore.string("notes_title")
+        /// 未命名书籍
+        static let unknownBook = L10nCore.string("notes_unknownBook")
     }
 
     enum Data {

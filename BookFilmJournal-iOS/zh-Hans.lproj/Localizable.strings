@@ -833,3 +833,29 @@
 
 "cloud_not_downloaded" = "未下载";
 "cloud_download_started" = "已开始下载，请稍后重试";
+
+/* Notes (desktop sync) */
+"notes_title" = "读书笔记";
+"notes_entryHint" = "桌面端同步";
+"notes_subtitle" = "%@ 条笔记 · 来自桌面端同步";
+"notes_searchPlaceholder" = "搜索书名、作者或内容";
+"notes_loading" = "读取读书笔记…";
+"notes_loadFailed" = "读取读书笔记失败";
+"notes_emptyTitle" = "还没有读书笔记";
+"notes_emptyDetail" = "桌面端生成或恢复快照时会自动写入 notes JSON；请确认桌面端已升级并生成新快照，然后回来刷新。";
+"notes_noResultTitle" = "没有匹配的笔记";
+"notes_noResultDetail" = "试试其他书名、作者或内容关键词。";
+"notes_noFolderDetail" = "请先在设置 → 云同步选择 iCloud Drive 或文件 App 目录。";
+"notes_unknownBook" = "未命名书籍";
+"notes_sourceAppleBooks" = "Apple Books";
+"notes_sourceKindle" = "Kindle";
+"notes_sourceUnknown" = "未知来源";
+"notes_kindHighlight" = "划线";
+"notes_kindNote" = "笔记";
+"notes_kindBookmark" = "书签";
+"cloud_snapshot_notes_summary" = "笔记 %@";
+"notes_snapshotOnlyTitle" = "快照里有笔记，但还没有同步文件";
+"notes_snapshotOnlyDetail" = "桌面快照显示 %@ 条笔记；桌面端生成或恢复快照时会自动写入 notes JSON，请确认桌面端已升级并重新同步。";
+"notes_bookEmptyTitle" = "这本书还没有读书笔记";
+"notes_bookEmptyDetail" = "桌面端同步的笔记里没有匹配到这本书。";
+"notes_invalidFilesWarning" = "有 %@ 个笔记文件无法读取，已跳过。";

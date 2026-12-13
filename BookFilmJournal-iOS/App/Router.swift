@@ -36,6 +36,7 @@ enum AppRoute: Hashable {
     case cloudSync
     case wordCount
     case dataTransfer
+    case bookNotes
     case recycleBin
     case reportPreview(ReportQuery)
 }
