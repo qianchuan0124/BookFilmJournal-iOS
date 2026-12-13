@@ -9,29 +9,44 @@ enum NativeReportRenderer {
     static let renderScale: CGFloat = 3
     static let maxExportBytes = 100 * 1024 * 1024
     static let maxPosterWallItems = 80
-    static let reportFormatVersion = 22
+    static let reportFormatVersion = 33
+
+    static func rankScore(rating: Int, comment: String) -> Double {
+        let trimmedLength = comment.trimmingCharacters(in: .whitespacesAndNewlines).count
+        let cappedLength = min(2000, trimmedLength)
+        let ratingScore = Double(max(0, min(5, rating))) * 100.0
+        let commentScore = sqrt(Double(cappedLength)) * 2.0
+        return ratingScore + commentScore
+    }
 
     @MainActor
     static func render(query: ReportQuery, records: [MediaRecord], scale: CGFloat = renderScale) async -> UIImage? {
         #if canImport(UIKit)
         let avatar = await loadAvatarImage()
-        let upper = NativeReportView(query: query, records: records, avatar: avatar, part: .upper)
+        let upperProbeView = NativeReportView(query: query, records: records, avatar: avatar, part: .upper, isProbe: true)
             .frame(width: pageWidth)
             .fixedSize(horizontal: false, vertical: true)
-        let lower = NativeReportView(query: query, records: records, avatar: avatar, part: .lower)
+        let lowerProbeView = NativeReportView(query: query, records: records, avatar: avatar, part: .lower, isProbe: true)
             .frame(width: pageWidth)
             .fixedSize(horizontal: false, vertical: true)
 
-        let upperProbe = ImageRenderer(content: upper)
+        let upperProbe = ImageRenderer(content: upperProbeView)
         upperProbe.scale = 1
         upperProbe.proposedSize = ProposedViewSize(width: pageWidth, height: nil)
-        let lowerProbe = ImageRenderer(content: lower)
+        let lowerProbe = ImageRenderer(content: lowerProbeView)
         lowerProbe.scale = 1
         lowerProbe.proposedSize = ProposedViewSize(width: pageWidth, height: nil)
         guard let upperHeight = upperProbe.uiImage?.size.height,
               let lowerHeight = lowerProbe.uiImage?.size.height,
               upperHeight > 0, lowerHeight > 0 else { return nil }
         let safeScale = max(1, min(scale, 8_000 / max(upperHeight, lowerHeight)))
+
+        let upper = NativeReportView(query: query, records: records, avatar: avatar, part: .upper, renderScale: safeScale)
+            .frame(width: pageWidth)
+            .fixedSize(horizontal: false, vertical: true)
+        let lower = NativeReportView(query: query, records: records, avatar: avatar, part: .lower, renderScale: safeScale)
+            .frame(width: pageWidth)
+            .fixedSize(horizontal: false, vertical: true)
 
         let upperRenderer = ImageRenderer(content: upper)
         upperRenderer.scale = safeScale
@@ -43,14 +58,14 @@ enum NativeReportRenderer {
         lowerRenderer.proposedSize = ProposedViewSize(width: pageWidth, height: nil)
         guard let upperImage = upperRenderer.uiImage,
               let lowerImage = lowerRenderer.uiImage else { return nil }
-        return combine([upperImage, lowerImage], scale: safeScale)
+        return combine([upperImage, lowerImage], scale: safeScale, dark: query.darkTheme)
         #else
         return nil
         #endif
     }
 
     @MainActor
-    private static func combine(_ tiles: [UIImage], scale: CGFloat) -> UIImage? {
+    private static func combine(_ tiles: [UIImage], scale: CGFloat, dark: Bool) -> UIImage? {
         #if canImport(UIKit)
         let pixelWidth = Int(ceil(pageWidth * scale))
         let totalHeight = tiles.reduce(0) { $0 + Int(ceil($1.size.height * scale)) }
@@ -64,7 +79,10 @@ enum NativeReportRenderer {
                 space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
               ) else { return nil }
-        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        let bgColor = dark
+            ? UIColor(red: 0x08 / 255.0, green: 0x0B / 255.0, blue: 0x11 / 255.0, alpha: 1).cgColor
+            : UIColor(red: 0xF3 / 255.0, green: 0xEE / 255.0, blue: 0xE3 / 255.0, alpha: 1).cgColor
+        context.setFillColor(bgColor)
         context.fill(CGRect(x: 0, y: 0, width: pixelWidth, height: totalHeight))
         var y = totalHeight
         for tile in tiles {
@@ -123,7 +141,17 @@ enum NativeReportRenderer {
             .replacingOccurrences(of: "?", with: "？")
             .replacingOccurrences(of: "*", with: "＊")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(title.isEmpty ? "书影记录报告" : title).png"
+        var parts = [title.isEmpty ? "书影记录报告" : title]
+        if query.scope == .custom {
+            let calendar = Calendar.current
+            let start = calendar.component(.year, from: query.startDate)
+            let end = calendar.component(.year, from: query.endDate)
+            parts.append("\(start)-\(end)")
+        }
+        if !query.darkTheme {
+            parts.append("亮色")
+        }
+        return "\(parts.joined(separator: "_")).png"
     }
 
     static func existingURL(for query: ReportQuery) -> URL? {
@@ -175,15 +203,27 @@ private struct NativeReportView: View {
     let records: [MediaRecord]
     var avatar: UIImage? = nil
     var part: NativeReportPart = .full
+    var isProbe: Bool = false
+    var renderScale: CGFloat = NativeReportRenderer.renderScale
 
     private var p: ReportPalette { ReportPalette(dark: query.darkTheme) }
     private var sorted: [MediaRecord] { records.sorted { $0.effectiveDate > $1.effectiveDate } }
-    private var ranked: [MediaRecord] { records.sorted { lhs, rhs in
-        if lhs.rating != rhs.rating { return lhs.rating > rhs.rating }
-        if lhs.comment.count != rhs.comment.count { return lhs.comment.count > rhs.comment.count }
-        return lhs.effectiveDate > rhs.effectiveDate
-    } }
-    private var comments: [MediaRecord] { sorted.filter { !$0.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+    private func trimmedCommentLength(_ record: MediaRecord) -> Int {
+        record.comment.trimmingCharacters(in: .whitespacesAndNewlines).count
+    }
+    private func rankScore(_ record: MediaRecord) -> Double {
+        NativeReportRenderer.rankScore(rating: record.rating, comment: record.comment)
+    }
+    private var ranked: [MediaRecord] {
+        records
+            .map { (record: $0, score: rankScore($0)) }
+            .sorted { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                return lhs.record.effectiveDate > rhs.record.effectiveDate
+            }
+            .map(\.record)
+    }
+    private var comments: [MediaRecord] { sorted.filter { trimmedCommentLength($0) > 0 } }
     private var calendarDays: Int {
         let set = Set(records.map { Calendar.current.startOfDay(for: $0.effectiveDate) })
         return set.count
@@ -319,6 +359,11 @@ private struct NativeReportView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(periodSub)
+                .font(.system(size: 10.5))
+                .foregroundStyle(p.muted)
+                .lineLimit(1)
         }
         .padding(.top, 0)
         .padding(.bottom, 14)
@@ -363,8 +408,8 @@ private struct NativeReportView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
                 }
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(p.line).frame(width: 1).offset(x: 179)
+                .overlay(alignment: .center) {
+                    Rectangle().fill(p.line).frame(width: 1)
                 }
                 .overlay(alignment: .top) {
                     if row > 0 {
@@ -416,7 +461,7 @@ private struct NativeReportView: View {
             if let featured = ranked.first {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(alignment: .center) {
-                        Text("5 STAR · 本期最佳")
+                        Text(featured.rating > 0 ? "\(featured.rating) STAR · 本期最佳" : "本期最佳")
                             .font(.system(size: 8.5, weight: .semibold))
                             .tracking(0.8)
                             .foregroundStyle(p.gold)
@@ -460,9 +505,10 @@ private struct NativeReportView: View {
         Group {
             if !ranked.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    sectionHeader("TOP 5", en: "Top Rated", count: "\(min(5, records.count)) \(noun)")
+                    let topRecords = Array(ranked.prefix(5))
+                    sectionHeader("TOP 5", en: "Top Rated", count: "\(topRecords.count) \(noun)")
                         .padding(.bottom, 5)
-                    ForEach(Array(ranked.prefix(5).enumerated()), id: \.element.id) { index, record in
+                    ForEach(Array(topRecords.enumerated()), id: \.element.id) { index, record in
                         HStack(spacing: 9) {
                             Text(String(format: "%02d", index + 1))
                                 .font(.system(size: 18, weight: .bold, design: .serif))
@@ -470,7 +516,7 @@ private struct NativeReportView: View {
                                 .frame(width: 25, alignment: .leading)
                             cover(record, width: 34, height: 51, radius: 5)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(record.title)
+                                Text(displayTitle(record))
                                     .font(.system(size: 12.5, weight: .semibold))
                                     .foregroundStyle(p.text)
                                     .lineLimit(1)
@@ -482,7 +528,11 @@ private struct NativeReportView: View {
                             Spacer(minLength: 0)
                         }
                         .padding(.vertical, 7)
-                        .overlay(alignment: .bottom) { Rectangle().fill(p.lineSoft).frame(height: 1) }
+                        .overlay(alignment: .bottom) {
+                            if index < topRecords.count - 1 {
+                                Rectangle().fill(p.lineSoft).frame(height: 1)
+                            }
+                        }
                     }
                 }
                 .padding(12)
@@ -498,7 +548,7 @@ private struct NativeReportView: View {
         Group {
             if records.count >= 3 {
                 VStack(alignment: .leading, spacing: 9) {
-                    sectionHeader("影记片段", en: "Highlights", count: nil)
+                    sectionHeader(query.mediaType == .book ? "阅读片段" : "影记片段", en: "Highlights", count: nil)
                         .padding(.top, 26)
                     VStack(spacing: 7) {
                         if let earliest = sorted.last {
@@ -507,7 +557,7 @@ private struct NativeReportView: View {
                         if let latest = sorted.first {
                             highlightCard("最近记录", record: latest)
                         }
-                        if let longest = comments.max(by: { $0.comment.count < $1.comment.count }) {
+                        if let longest = comments.max(by: { trimmedCommentLength($0) < trimmedCommentLength($1) }) {
                             highlightCard("最长短评", record: longest)
                         }
                     }
@@ -520,11 +570,18 @@ private struct NativeReportView: View {
         HStack(alignment: .top, spacing: 7) {
             cover(record, width: 48, height: 72, radius: 5)
             VStack(alignment: .leading, spacing: 4) {
-                Text(kind.uppercased())
-                    .font(.system(size: 7.5, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(p.gold)
-                Text(record.title)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(kind.uppercased())
+                        .font(.system(size: 7.5, weight: .semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(p.gold)
+                    Spacer(minLength: 0)
+                    Text(DateFormatter.recordDate.string(from: record.effectiveDate))
+                        .font(.system(size: 7.5))
+                        .foregroundStyle(p.dim)
+                        .lineLimit(1)
+                }
+                Text(displayTitle(record))
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(p.text)
                     .lineLimit(2)
@@ -565,76 +622,105 @@ private struct NativeReportView: View {
 
     private var posterWall: some View {
         let display = posterDisplay
-        let columns = display.count <= 18 ? 5 : (display.count <= 40 ? 7 : 9)
-        let tileHeight: CGFloat = columns == 5 ? 100 : (columns == 7 ? 74 : 56)
-        let rows = max(6, Int(ceil(Double(display.count + 11) / Double(columns))))
-        let tileWidth: CGFloat = 358 / CGFloat(columns)
-        var occupied = Set<Int>()
-        var slots: [PosterSlot] = []
-
-        func isFree(_ row: Int, _ col: Int, _ rowSpan: Int, _ colSpan: Int) -> Bool {
-            guard row >= 0, col >= 0, row + rowSpan <= rows, col + colSpan <= columns else { return false }
-            for rowOffset in 0..<rowSpan {
-                for colOffset in 0..<colSpan where occupied.contains((row + rowOffset) * columns + col + colOffset) {
-                    return false
-                }
-            }
-            return true
-        }
-
-        func mark(_ row: Int, _ col: Int, _ rowSpan: Int, _ colSpan: Int) {
-            for rowOffset in 0..<rowSpan {
-                for colOffset in 0..<colSpan {
-                    occupied.insert((row + rowOffset) * columns + col + colOffset)
-                }
-            }
-        }
-
-        let heroRow = max(0, (rows - 3) / 2)
-        let heroCol = max(0, (columns - 3) / 2)
-        mark(heroRow, heroCol, 3, 3)
-        slots.append(PosterSlot(row: heroRow, col: heroCol, rowSpan: 3, colSpan: 3))
-
-        let centerRow = Double(rows) / 2
-        let centerCol = Double(columns) / 2
-        var largeCandidate: (row: Int, col: Int, distance: Double)?
-        for row in 0..<max(0, rows - 1) {
-            for col in 0...max(0, columns - 2) where isFree(row, col, 2, 2) {
-                let distance = pow(Double(row) + 1 - centerRow, 2) + pow(Double(col) + 1 - centerCol, 2)
-                if largeCandidate == nil || distance < largeCandidate!.distance {
-                    largeCandidate = (row, col, distance)
-                }
-            }
-        }
-        if let large = largeCandidate {
-            mark(large.row, large.col, 2, 2)
-            slots.append(PosterSlot(row: large.row, col: large.col, rowSpan: 2, colSpan: 2))
-        }
-        for row in 0..<rows {
-            for col in 0..<columns where !occupied.contains(row * columns + col) {
-                slots.append(PosterSlot(row: row, col: col, rowSpan: 1, colSpan: 1))
-            }
-        }
-
-        var filled = display
-        var fillIndex = 0
-        while filled.count < slots.count, !display.isEmpty {
-            filled.append(display[fillIndex % display.count])
-            fillIndex += 1
-        }
+        let wallWidth: CGFloat = 358
+        let layout = PosterWallLayout.build(ratings: display.map(\.rating), targetWidth: wallWidth)
+        let canvasBg = Color(hex: query.darkTheme ? 0x0F131B : 0xF8F7F3)
+        let heroStroke = query.darkTheme
+            ? Color(hex: 0xE5B45F).opacity(0.86)
+            : Color(hex: 0xB07C20).opacity(0.86)
 
         return ZStack(alignment: .topLeading) {
-            ForEach(Array(slots.enumerated()), id: \.offset) { index, slot in
-                if index < filled.count {
-                    cover(filled[index], width: CGFloat(slot.colSpan) * tileWidth, height: CGFloat(slot.rowSpan) * tileHeight, radius: 0)
-                        .frame(width: CGFloat(slot.colSpan) * tileWidth, height: CGFloat(slot.rowSpan) * tileHeight)
-                        .offset(x: CGFloat(slot.col) * tileWidth, y: CGFloat(slot.row) * tileHeight)
+            canvasBg
+            ForEach(Array(layout.slots.enumerated()), id: \.offset) { _, slot in
+                if slot.itemIndex < display.count {
+                    let record = display[slot.itemIndex]
+                    posterWallTile(record, size: slot.rect.size)
+                        .overlay {
+                            if slot.role == .hero && display.count > 1 {
+                                ZStack {
+                                    Rectangle()
+                                        .inset(by: 1.5)
+                                        .strokeBorder(Color.black.opacity(query.darkTheme ? 0.22 : 0.08), lineWidth: 0.75)
+                                    Rectangle()
+                                        .strokeBorder(heroStroke, lineWidth: 1.5)
+                                }
+                            }
+                        }
+                        .frame(width: slot.rect.width, height: slot.rect.height)
+                        .offset(x: slot.rect.minX, y: slot.rect.minY)
                 }
             }
         }
-        .frame(width: 358, height: CGFloat(rows) * tileHeight, alignment: .topLeading)
+        .frame(width: layout.width, height: layout.height, alignment: .topLeading)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(p.line, lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private func posterWallTile(_ record: MediaRecord, size: CGSize) -> some View {
+        #if canImport(UIKit)
+        if isProbe {
+            Color(hex: query.darkTheme ? 0x1B2230 : 0xECE9E2)
+                .frame(width: size.width, height: size.height)
+        } else if let key = record.coverLocalKey, let image = CoverStore.cachedImage(for: key) {
+            let fitted = PosterTileImageRenderer.renderTile(image, size: size, dark: query.darkTheme, scale: renderScale)
+            Image(uiImage: fitted)
+                .resizable()
+                .frame(width: size.width, height: size.height)
+                .clipped()
+        } else {
+            posterPlaceholderTile(record, size: size)
+        }
+        #else
+        posterPlaceholderTile(record, size: size)
+        #endif
+    }
+
+    private func posterPlaceholderTile(_ record: MediaRecord, size: CGSize) -> some View {
+        let shortTitle = record.title.components(separatedBy: " / ").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? record.title
+        let title = shortTitle.isEmpty ? "暂无封面" : shortTitle
+        let darkColors: [UInt32] = [0x1B2230, 0x202A35, 0x2A2230, 0x1F2A26, 0x2A2720]
+        let lightColors: [UInt32] = [0xECE9E2, 0xE6EBF0, 0xEDE7EE, 0xE6EEE9, 0xF0EBE2]
+        let palette = query.darkTheme ? darkColors : lightColors
+        let hash = title.utf8.reduce(UInt32(0)) { ($0 &* 31) &+ UInt32($1) }
+        let bg = Color(hex: palette[Int(hash) % palette.count])
+        let titleColor = Color(hex: query.darkTheme ? 0xE6E2D8 : 0x1F2937)
+        let mutedColor = Color(hex: query.darkTheme ? 0x8D95A5 : 0x6B7280)
+        let starColor = Color(hex: query.darkTheme ? 0xE5B45F : 0xB07C20)
+        let titleSize = max(7.5, min(14, size.width * 0.115))
+        let subSize = max(6, min(9.5, size.width * 0.08))
+
+        return ZStack {
+            bg
+            VStack(spacing: max(2, size.width * 0.03)) {
+                Text(title)
+                    .font(.system(size: titleSize, weight: .semibold))
+                    .foregroundStyle(titleColor)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.75)
+                if record.rating > 0 {
+                    Text(stars(record.rating))
+                        .font(.system(size: subSize))
+                        .foregroundStyle(starColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                if !shortTitle.isEmpty && size.width >= 52 {
+                    Text("暂无封面")
+                        .font(.system(size: subSize))
+                        .foregroundStyle(mutedColor)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, max(4, size.width * 0.1))
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 
     private var calendarSection: some View {
@@ -824,7 +910,11 @@ private struct NativeReportView: View {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(0..<3, id: \.self) { column in
                         let month = row * 3 + column + 1
-                        miniMonth(year: year, month: month, records: records)
+                        let monthRecords = records.filter {
+                            Calendar.current.component(.month, from: $0.effectiveDate) == month
+                        }
+                        miniMonth(year: year, month: month, records: monthRecords)
+                            .opacity(monthRecords.isEmpty ? 0.5 : 1)
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -842,13 +932,21 @@ private struct NativeReportView: View {
         let days = calendar.range(of: .day, in: .month, for: date)?.count ?? 30
         let first = (calendar.component(.weekday, from: date) + 5) % 7
         let weeks = Int(ceil(Double(first + days) / 7.0))
-        let grouped = Dictionary(grouping: records.filter { calendar.component(.month, from: $0.effectiveDate) == month }) {
+        let grouped = Dictionary(grouping: records) {
             calendar.component(.day, from: $0.effectiveDate)
         }
         return VStack(alignment: .leading, spacing: 2) {
-            Text("\(month) 月")
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(p.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(month) 月")
+                    .font(.system(size: 9, weight: records.isEmpty ? .medium : .semibold))
+                    .foregroundStyle(records.isEmpty ? p.dim : p.text)
+                Spacer(minLength: 0)
+                if !records.isEmpty {
+                    Text("\(records.count)")
+                        .font(.system(size: 7.5, weight: .semibold))
+                        .foregroundStyle(p.gold)
+                }
+            }
             HStack(spacing: 1) {
                 ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) {
                     Text($0)
@@ -863,7 +961,8 @@ private struct NativeReportView: View {
                         let index = week * 7 + column
                         let day = index - first + 1
                         if index >= first, day >= 1, day <= days {
-                            let item = grouped[day]?.first
+                            let dayItems = (grouped[day] ?? []).sorted { rankScore($0) > rankScore($1) }
+                            let item = dayItems.first
                             ZStack(alignment: .topLeading) {
                                 Group {
                                     if let item {
@@ -885,6 +984,16 @@ private struct NativeReportView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 1.5))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .zIndex(1)
+                                if dayItems.count > 1 {
+                                    Text(verbatim: "+\(dayItems.count - 1)")
+                                        .font(.system(size: 3.8, weight: .bold))
+                                        .foregroundStyle(p.gold)
+                                        .padding(.horizontal, 1)
+                                        .background(Color.black.opacity(0.68))
+                                        .clipShape(RoundedRectangle(cornerRadius: 1.2))
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                                        .zIndex(2)
+                                }
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: 10)
@@ -959,37 +1068,45 @@ private struct NativeReportView: View {
                     .font(.system(size: 9))
                     .foregroundStyle(p.dim)
             } else {
-                HStack(spacing: 1) {
-                    ForEach(Array(decades.enumerated()), id: \.element) { index, decade in
-                        let fraction = total > 0 ? CGFloat(counts[decade] ?? 0) / CGFloat(total) : 0
-                        let width = max(4, 358 * fraction)
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(decadeColor(index))
-                            if fraction >= 0.10 {
-                                Text(verbatim: "\(decade)s")
-                                    .font(.system(size: 7.5, weight: .semibold))
-                                    .foregroundStyle(p.dark ? Color.white.opacity(0.92) : Color.black.opacity(0.75))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.6)
+                GeometryReader { proxy in
+                    let spacing: CGFloat = 1
+                    let usableWidth = max(0, proxy.size.width - spacing * CGFloat(max(0, decades.count - 1)))
+                    HStack(spacing: spacing) {
+                        ForEach(Array(decades.enumerated()), id: \.element) { index, decade in
+                            let fraction = total > 0 ? CGFloat(counts[decade] ?? 0) / CGFloat(total) : 0
+                            let width = usableWidth * fraction
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(decadeColor(index))
+                                if fraction >= 0.12 {
+                                    Text(verbatim: "\(decade)s")
+                                        .font(.system(size: 7.5, weight: .semibold))
+                                        .foregroundStyle(index == 0 ? Color(hex: 0x241804) : Color.white.opacity(0.92))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.6)
+                                }
                             }
+                            .frame(width: width, height: 15)
                         }
-                        .frame(width: width, height: 15)
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .clipShape(RoundedRectangle(cornerRadius: 2))
-                HStack(spacing: 7) {
+                .frame(height: 15)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), alignment: .leading, spacing: 4) {
                     ForEach(Array(decades.enumerated()), id: \.element) { index, decade in
-                        HStack(spacing: 3) {
-                            Circle().fill(decadeColor(index)).frame(width: 4, height: 4)
+                        HStack(spacing: 4) {
+                            Circle().fill(decadeColor(index)).frame(width: 4.5, height: 4.5)
                             Text(verbatim: "\(decade)s")
                                 .font(.system(size: 7.5))
+                                .foregroundStyle(p.muted)
+                            Spacer(minLength: 0)
+                            Text(verbatim: "\(counts[decade] ?? 0)")
+                                .font(.system(size: 7.5, weight: .semibold))
                                 .foregroundStyle(p.dim)
                         }
                     }
                 }
-                Text("按上映年份统计 · 共 \(decades.count) 个年代")
+                Text(query.mediaType == .book ? "按出版年份统计 · 共 \(decades.count) 个年代" : "按上映年份统计 · 共 \(decades.count) 个年代")
                     .font(.system(size: 7.5))
                     .foregroundStyle(p.dim)
             }
@@ -1004,7 +1121,9 @@ private struct NativeReportView: View {
                         .padding(.top, 26)
                     VStack(spacing: 7) {
                         ForEach(Array(comments.sorted {
-                            if $0.comment.count != $1.comment.count { return $0.comment.count > $1.comment.count }
+                            let lLen = trimmedCommentLength($0)
+                            let rLen = trimmedCommentLength($1)
+                            if lLen != rLen { return lLen > rLen }
                             return $0.rating > $1.rating
                         }.prefix(5)), id: \.id) { record in
                             VStack(alignment: .leading, spacing: 6) {
@@ -1021,7 +1140,7 @@ private struct NativeReportView: View {
                                     Spacer(minLength: 0)
                                 }
                                 HStack(spacing: 5) {
-                                    Text(record.title)
+                                    Text(displayTitle(record))
                                         .font(.system(size: 8.5, weight: .medium))
                                         .foregroundStyle(p.dim)
                                         .lineLimit(1)
@@ -1033,7 +1152,7 @@ private struct NativeReportView: View {
                                     Spacer(minLength: 0)
                                     Text(stars(record.rating))
                                         .font(.system(size: 8))
-                                        .foregroundStyle(p.gold)
+                                        .foregroundStyle(record.rating > 0 ? p.gold : p.dim)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1103,13 +1222,29 @@ private struct NativeReportView: View {
         return record.pages.map { "\($0)页" } ?? "—"
     }
 
+    private func displayTitle(_ record: MediaRecord) -> String {
+        let title = record.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard record.mediaType == .book, title.count > 14 else { return title }
+        for separator in ["：", ":", " / "] {
+            if let head = title.components(separatedBy: separator).first?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !head.isEmpty, head.count < title.count {
+                return head
+            }
+        }
+        return title
+    }
+
     private func stars(_ rating: Int) -> String {
-        String(repeating: "★", count: max(0, min(5, rating))) + String(repeating: "☆", count: max(0, 5 - rating))
+        guard rating > 0 else { return "未评分" }
+        let clamped = min(5, rating)
+        return String(repeating: "★", count: clamped) + String(repeating: "☆", count: 5 - clamped)
     }
 
     private func cover(_ record: MediaRecord, width: CGFloat?, height: CGFloat, radius: CGFloat) -> some View {
         Group {
-            if let key = record.coverLocalKey, let image = CoverStore.cachedImage(for: key) {
+            if isProbe {
+                p.panel2
+            } else if let key = record.coverLocalKey, let image = CoverStore.cachedImage(for: key) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -1120,6 +1255,12 @@ private struct NativeReportView: View {
         .frame(width: width, height: height)
         .frame(maxWidth: width == nil ? .infinity : nil)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay {
+            if height > 14 {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(p.line, lineWidth: 0.75)
+            }
+        }
         .clipped()
     }
 
@@ -1204,13 +1345,6 @@ private struct NativeReportView: View {
             brightness: p.dark ? 0.82 : 0.62
         )
     }
-}
-
-private struct PosterSlot {
-    let row: Int
-    let col: Int
-    let rowSpan: Int
-    let colSpan: Int
 }
 
 private struct KPIItem {
