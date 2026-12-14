@@ -171,7 +171,12 @@ enum ExcelImportService {
                 wordCount: int(table.value(row, ["字数"])),
                 year: table.value(row, ["年份"]).nilIfEmpty,
                 releaseDate: table.value(row, ["上映日期"]).nilIfEmpty,
-                isLocalEdited: edited
+                isLocalEdited: edited,
+                summary: existing?.summary ?? "",
+                communityRating: {
+                    let imported = double(table.value(row, ["豆瓣评分"]))
+                    return imported > 0 ? imported : (existing?.communityRating ?? 0)
+                }()
             )
             if let existing {
                 record.id = existing.id
@@ -229,7 +234,12 @@ enum ExcelImportService {
                 isLocalEdited: table.value(row, ["来源"]).lowercased() == "local"
                     || isTrue(table.value(row, ["本地已调整"])),
                 deletedAt: deletedAt,
-                deleteSource: table.value(row, ["删除来源"]).contains("同步") ? .sync : .user
+                deleteSource: table.value(row, ["删除来源"]).contains("同步") ? .sync : .user,
+                summary: existingIndex.map { store.records[$0].summary } ?? "",
+                communityRating: {
+                    let imported = double(table.value(row, ["豆瓣评分"]))
+                    return imported > 0 ? imported : (existingIndex.map { store.records[$0].communityRating } ?? 0)
+                }()
             )
             if let existingIndex {
                 let old = store.records[existingIndex]
@@ -538,6 +548,10 @@ enum ExcelImportService {
             if let date = formatter.date(from: value) { return date }
         }
         return nil
+    }
+
+    private static func double(_ value: String) -> Double {
+        Double(value.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
     }
 
     private static func int(_ value: String) -> Int? {

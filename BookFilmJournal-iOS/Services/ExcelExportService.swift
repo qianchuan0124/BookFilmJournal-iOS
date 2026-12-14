@@ -18,7 +18,7 @@ enum ExcelExportService {
         markerStamp.locale = Locale(identifier: "en_US_POSIX")
         markerStamp.dateFormat = "yyyy-MM-dd HH:mm:ss"
 
-        let recordHeaders = ["状态", "豆瓣ID", "标题", "链接", "评分", "标记日期", "生效日期", "短评", "简介", "时长", "页数", "字数", "年份", "上映日期", "来源"]
+        let recordHeaders = ["状态", "豆瓣ID", "标题", "链接", "评分", "豆瓣评分", "标记日期", "生效日期", "短评", "简介", "时长", "页数", "字数", "年份", "上映日期", "来源"]
         func recordRows(_ list: [MediaRecord]) -> [[String]] {
             list.map { record in
                 [
@@ -27,6 +27,7 @@ enum ExcelExportService {
                     record.title,
                     record.doubanURL ?? "",
                     "\(record.rating)",
+                    record.communityRating > 0 ? String(format: "%.1f", record.communityRating) : "",
                     day.string(from: record.markedDate),
                     day.string(from: record.effectiveDate),
                     record.comment,

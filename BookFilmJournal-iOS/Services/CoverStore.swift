@@ -3,6 +3,7 @@ import Foundation
 import CryptoKit
 #endif
 #if canImport(UIKit)
+import ImageIO
 import UIKit
 #endif
 
@@ -179,6 +180,24 @@ enum CoverStore {
     #if canImport(UIKit)
     static func cachedImage(for key: String) -> UIImage? {
         UIImage(contentsOfFile: localURL(for: key).path)
+    }
+
+    static func cachedThumbnail(for key: String, maxPixelSize: CGFloat = 540) -> UIImage? {
+        let url = localURL(for: key) as CFURL
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url, sourceOptions as CFDictionary) else {
+            return cachedImage(for: key)
+        }
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary) else {
+            return cachedImage(for: key)
+        }
+        return UIImage(cgImage: cgImage)
     }
     #endif
 

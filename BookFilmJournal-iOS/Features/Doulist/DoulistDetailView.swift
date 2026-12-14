@@ -14,6 +14,7 @@ private enum DoulistItemFilter: String, CaseIterable, Identifiable {
 
 struct DoulistDetailView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Top250Store.self) private var top250
     @Environment(\.dismiss) private var dismiss
 
     let doulistID: UUID
@@ -63,13 +64,17 @@ struct DoulistDetailView: View {
         }
     }
 
-    private func score(_ item: DoulistItem) -> Int {
-        store.records.first { $0.mediaType == item.mediaType && $0.subjectID == item.subjectID }?.rating ?? 0
+    private func score(_ item: DoulistItem) -> Double {
+        let record = store.record(subjectID: item.subjectID, mediaType: item.mediaType)
+        if let rating = record?.rating, rating > 0 { return Double(rating) * 2.0 }
+        if let rating = item.rating, rating > 0 { return Double(rating) * 2.0 }
+        let community = item.communityRating > 0 ? item.communityRating : (record?.communityRating ?? 0)
+        return community
     }
 
     private func year(_ item: DoulistItem) -> Int? {
         if let raw = item.year, let value = Int(raw) { return value }
-        return store.records.first { $0.mediaType == item.mediaType && $0.subjectID == item.subjectID }
+        return store.record(subjectID: item.subjectID, mediaType: item.mediaType)
             .flatMap { $0.year }
             .flatMap(Int.init)
     }
@@ -95,6 +100,17 @@ struct DoulistDetailView: View {
                             TagView(text: L10n.Doulist.pendingCount(String(describing: max(0, totalCount - readCount))), style: .wish)
                         }
                         .padding(.top, 2)
+
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Theme.border)
+                                Capsule()
+                                    .fill(Theme.gold)
+                                    .frame(width: max(0, min(1, doulistProgress)) * proxy.size.width)
+                            }
+                        }
+                        .frame(height: 4)
+                        .padding(.top, 4)
                     }
                     .padding(.horizontal, 16)
 
@@ -134,23 +150,44 @@ struct DoulistDetailView: View {
                     .listRowSeparator(.hidden)
                 }
                 ForEach(items) { item in
+                    let matched = store.record(subjectID: item.subjectID, mediaType: item.mediaType)
+                    let topRank = top250.rank(media: item.mediaType, subjectID: item.subjectID)
+                    let myRating = (item.isRead || matched?.status == .done) ? (matched?.rating ?? item.rating ?? 0) : 0
+                    let communityRating = item.communityRating > 0 ? item.communityRating : (matched?.communityRating ?? 0)
                     HStack(spacing: 10) {
                         CoverArtwork(art: item.art, urlString: store.coverRemoteURL(for: item.subjectID, media: item.mediaType, fallback: item.coverURL), localKey: store.coverLocalKey(for: item.subjectID))
                             .frame(width: 42, height: 62)
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.title)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.displayTitle)
                                 .font(.appBody)
                                 .fontWeight(.semibold)
                                 .foregroundStyle(Theme.text)
-                                .lineLimit(1)
-                            Text(itemMetaLine(item))
-                                .font(.appCaption)
-                                .foregroundStyle(Theme.text3)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                            HStack(spacing: 5) {
+                                TagView(text: item.readStatusLabel, style: item.isRead ? .read : .wish)
+                                if topRank > 0 {
+                                    Top250Badge(rank: topRank)
+                                }
+                                if myRating > 0 {
+                                    Text("★\(myRating)")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(Theme.star)
+                                } else if communityRating > 0 {
+                                    Text("豆瓣 \(String(format: "%.1f", communityRating))")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(Theme.star)
+                                }
+                            }
+                            let meta = itemMetaLine(item)
+                            if !meta.isEmpty {
+                                Text(meta)
+                                    .font(.appCaption)
+                                    .foregroundStyle(Theme.text3)
+                                    .lineLimit(1)
+                            }
                         }
                         Spacer(minLength: 0)
-                        TagView(text: item.readStatusLabel, style: item.isRead ? .read : .wish)
                         if !item.isRead {
                             Button {
                                 planItem = item
@@ -261,8 +298,7 @@ struct DoulistDetailView: View {
     }
 
     private func count(for filter: DoulistItemFilter) -> Int {
-        guard let doulist else { return 0 }
-        let items = store.doulistItems(for: doulist.id)
+        guard doulist != nil else { return 0 }
         switch filter {
         case .all: return allItems.count
         case .read: return allItems.filter(\.isRead).count
@@ -273,6 +309,7 @@ struct DoulistDetailView: View {
 
 struct DoulistItemEditor: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Top250Store.self) private var top250
     @Environment(\.dismiss) private var dismiss
 
     let item: DoulistItem
@@ -293,6 +330,15 @@ struct DoulistItemEditor: View {
     }
 
     var body: some View {
+        let matchedRecord = store.doneRecord(mediaType: item.mediaType, subjectID: item.subjectID, title: item.title)
+        let myRating = (isRead || matchedRecord != nil) ? (matchedRecord?.rating ?? item.rating ?? 0) : 0
+        let communityRating = item.communityRating > 0 ? item.communityRating : (matchedRecord?.communityRating ?? 0)
+        let myComment = (isRead || matchedRecord != nil)
+            ? (matchedRecord?.comment ?? item.comment ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            : ""
+        let summaryText = (item.summary.isEmpty ? (matchedRecord?.summary ?? "") : item.summary)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
         SheetScaffold {
             VStack(spacing: 0) {
                 SheetGrabber()
@@ -305,9 +351,14 @@ struct DoulistItemEditor: View {
                         .frame(width: 56, height: 84)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.title)
-                            .font(.appTitle)
-                            .foregroundStyle(Theme.text)
+                        HStack(spacing: 6) {
+                            Text(item.displayTitle)
+                                .font(.appTitle)
+                                .foregroundStyle(Theme.text)
+                            if top250.isTop250(media: item.mediaType, subjectID: item.subjectID) {
+                                Top250Badge()
+                            }
+                        }
                         Text(L10n.Doulist.itemDoubanSource)
                             .font(.appCaption)
                             .foregroundStyle(Theme.text3)
@@ -320,6 +371,17 @@ struct DoulistItemEditor: View {
                     FieldRow(label: L10n.Doulist.status) {
                         AppSegmented(options: [false, true], selection: $isRead, title: { $0 ? item.mediaType.doneLabel : item.mediaType.undoneLabel }, gold: true, compact: true, fitContent: true)
                             .fixedSize()
+                    }
+                    if myRating > 0 {
+                        FieldRow(label: L10n.Records.myRating) {
+                            Text("\(String(repeating: "★", count: min(5, myRating)))\(String(repeating: "☆", count: max(0, 5 - myRating)))")
+                                .foregroundStyle(Theme.star)
+                        }
+                    } else if communityRating > 0 {
+                        FieldRow(label: L10n.Records.doubanRating) {
+                            Text(String(format: "%.1f", communityRating))
+                                .foregroundStyle(Theme.star)
+                        }
                     }
                     if item.mediaType == .movie {
                         FieldRow(label: L10n.Doulist.durationMinutes, showDivider: false, hint: StatsInputFormat.durationHint(durationText)) {
@@ -342,6 +404,36 @@ struct DoulistItemEditor: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
+
+                if !myComment.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(L10n.Records.thoughts)
+                            .font(.appBodySmall)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.text2)
+                        Text(myComment)
+                            .font(.appCaption)
+                            .foregroundStyle(Theme.text2)
+                            .lineSpacing(4)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 12)
+                }
+
+                if !summaryText.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(L10n.Data.summary)
+                            .font(.appBodySmall)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.text2)
+                        Text(summaryText)
+                            .font(.appCaption)
+                            .foregroundStyle(Theme.text3)
+                            .lineSpacing(4)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 12)
+                }
 
                 if item.mediaType == .book {
                     Button {
@@ -548,7 +640,9 @@ private struct DoulistAddToPlanSheet: View {
                                         releaseDate: item.releaseDate,
                                         pages: item.pages,
                                         wordCount: item.wordCount,
-                                        durationMinutes: item.durationMinutes
+                                        durationMinutes: item.durationMinutes,
+                                        summary: item.summary,
+                                        communityRating: item.communityRating
                                     )
                                 )
                                 onAdded()

@@ -149,7 +149,7 @@ struct RecordSearchView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(highlighted(record.title, query: submittedQuery))
+                Text(highlighted(record.displayTitle, query: submittedQuery))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)

@@ -318,6 +318,10 @@ enum L10n {
         static let doubanLocalEdit = L10nCore.string("records_doubanLocalEdit")
         /// 豆瓣页面
         static let doubanPage = L10nCore.string("records_doubanPage")
+        /// 豆瓣评分
+        static let doubanRating = L10nCore.string("records_doubanRating")
+        /// 豆瓣 Top250
+        static let doubanTop250 = L10nCore.string("records_doubanTop250")
         /// 豆列
         static let doulist = L10nCore.string("records_doulist")
         /// 沙丘
@@ -376,6 +380,8 @@ enum L10n {
         static let lightSpot = L10nCore.string("records_lightSpot")
         /// 小森林
         static let littleForest = L10nCore.string("records_littleForest")
+        /// 正在读取豆瓣简介…
+        static let loadingMetadata = L10nCore.string("records_loadingMetadata")
         /// 本地
         static let local = L10nCore.string("records_local")
         /// 本地日期
@@ -592,6 +598,10 @@ enum L10n {
         static let titleLabel = L10nCore.string("records_titleLabel")
         /// 想读时间
         static let toReadDate = L10nCore.string("records_toReadDate")
+        /// 第 %@ 名
+        static func top250Rank(_ p1: Any) -> String {
+            L10nCore.string("records_top250Rank", String(describing: p1))
+        }
         /// 共 %@ 条
         static func totalCount(_ p1: Any) -> String {
             L10nCore.string("records_totalCount", String(describing: p1))
@@ -606,7 +616,7 @@ enum L10n {
         static let watchedDate = L10nCore.string("records_watchedDate")
         /// 山野
         static let wilderness = L10nCore.string("records_wilderness")
-        /// 想看时间
+        /// 标记时间
         static let wishDate = L10nCore.string("records_wishDate")
         /// 字数 %@
         static func wordCountHint(_ p1: Any) -> String {
@@ -1599,6 +1609,10 @@ enum L10n {
         static let bookEmptyDetail = L10nCore.string("notes_bookEmptyDetail")
         /// 这本书还没有读书笔记
         static let bookEmptyTitle = L10nCore.string("notes_bookEmptyTitle")
+        /// %@ 条笔记
+        static func count(_ p1: Any) -> String {
+            L10nCore.string("notes_count", String(describing: p1))
+        }
         /// 桌面端生成或恢复快照时会自动写入 notes JSON；请确认桌面端已升级并生成新快照，然后回来刷新。
         static let emptyDetail = L10nCore.string("notes_emptyDetail")
         /// 还没有读书笔记
@@ -1650,6 +1664,20 @@ enum L10n {
     }
 
     enum Data {
+        /// 开始补全
+        static let backfillAction = L10nCore.string("data_backfillAction")
+        /// 按需从豆瓣抓取缺少的简介和社区评分，写入本机并参与备份。
+        static let backfillDesc = L10nCore.string("data_backfillDesc")
+        /// 没有需要补全的简介或评分
+        static let backfillEmpty = L10nCore.string("data_backfillEmpty")
+        /// 补全完成：简介 %@ 条 · 评分 %@ 条 · 失败 %@ 条
+        static func backfillResult(_ p1: Any, _ p2: Any, _ p3: Any) -> String {
+            L10nCore.string("data_backfillResult", String(describing: p1), String(describing: p2), String(describing: p3))
+        }
+        /// 正在补全…
+        static let backfillRunning = L10nCore.string("data_backfillRunning")
+        /// 补全豆瓣简介与评分
+        static let backfillTitle = L10nCore.string("data_backfillTitle")
         /// 书
         static let book = L10nCore.string("data_book")
         /// 书名

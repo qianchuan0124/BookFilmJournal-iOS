@@ -5,6 +5,7 @@ struct MyApp: App {
     @State private var router = Router()
     @State private var library = LibraryStore()
     @State private var explore = ExploreStore()
+    @State private var top250 = Top250Store()
     @AppStorage("bookfilm.appearance") private var appearanceRaw = AppAppearance.system.rawValue
     @AppStorage(CloudSyncService.autoBackupKey) private var autoBackup = false
     @AppStorage(CloudSyncService.autoSyncKey) private var autoSync = false
@@ -20,6 +21,7 @@ struct MyApp: App {
                 .environment(router)
                 .environment(library)
                 .environment(explore)
+                .environment(top250)
                 .preferredColorScheme(appearance.colorScheme)
                 .environment(\.locale, Locale(identifier: "zh_CN"))
                 .tint(Theme.gold)
@@ -31,6 +33,18 @@ struct MyApp: App {
                     try? await Task.sleep(nanoseconds: 800_000_000)
                     await explore.autoRefreshIfNeeded()
                 }
+                .task {
+                    try? await Task.sleep(nanoseconds: 3_500_000_000)
+                    await top250.refreshIfNeeded()
+                }
+                .task {
+#if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("--backfill-metadata") {
+                        _ = await MetadataBackfillService.run(store: library)
+                    }
+#endif
+                }
+
         }
     }
 

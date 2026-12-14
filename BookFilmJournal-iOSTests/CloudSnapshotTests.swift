@@ -32,7 +32,9 @@ final class CloudSnapshotTests: XCTestCase {
             pages: 320,
             wordCount: 80_000,
             year: "2020",
-            releaseDate: "2020-01-01"
+            releaseDate: "2020-01-01",
+            summary: "测试简介",
+            communityRating: 8.7
         )
         let list = Doulist(
             title: "测试豆列",
@@ -56,7 +58,9 @@ final class CloudSnapshotTests: XCTestCase {
             pages: 320,
             wordCount: 80_000,
             year: "2020",
-            releaseDate: "2020-01-01"
+            releaseDate: "2020-01-01",
+            summary: "豆列简介",
+            communityRating: 8.7
         )
         let folder = PlanFolder(
             title: "测试计划",
@@ -79,7 +83,9 @@ final class CloudSnapshotTests: XCTestCase {
             position: 0,
             pages: 320,
             wordCount: 80_000,
-            statsUpdatedAt: Date(timeIntervalSince1970: 1_797_000_000)
+            statsUpdatedAt: Date(timeIntervalSince1970: 1_797_000_000),
+            summary: "计划简介",
+            communityRating: 8.7
         )
         let snapshot = LibrarySnapshot(
             records: [record],
@@ -103,6 +109,8 @@ final class CloudSnapshotTests: XCTestCase {
         XCTAssertEqual(restored.records.first?.status, .done)
         XCTAssertEqual(restored.records.first?.pages, 320)
         XCTAssertEqual(restored.records.first?.wordCount, 80_000)
+        XCTAssertEqual(restored.records.first?.summary, "测试简介")
+        XCTAssertEqual(restored.records.first?.communityRating, 8.7)
         XCTAssertEqual(restored.doulists.count, 1)
         XCTAssertEqual(restored.doulistItems.count, 1)
         XCTAssertEqual(restored.planFolders.count, 1)
@@ -110,5 +118,9 @@ final class CloudSnapshotTests: XCTestCase {
         XCTAssertEqual(restored.planItems.first?.title, "雪国")
         XCTAssertEqual(restored.planItems.first?.subjectID, "24736899")
         XCTAssertEqual(restored.planItems.first?.isRead, true)
+        XCTAssertEqual(restored.doulistItems.first?.summary, "豆列简介")
+        XCTAssertEqual(restored.doulistItems.first?.communityRating, 8.7)
+        XCTAssertEqual(restored.planItems.first?.summary, "计划简介")
+        XCTAssertEqual(restored.planItems.first?.communityRating, 8.7)
     }
 }

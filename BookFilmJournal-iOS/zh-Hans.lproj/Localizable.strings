@@ -256,7 +256,7 @@
 "records_myRating" = "我的评分";
 "records_localDate" = "本地日期";
 "records_watchedDate" = "观影时间";
-"records_wishDate" = "想看时间";
+"records_wishDate" = "标记时间";
 "records_readDate" = "已读时间";
 "records_toReadDate" = "想读时间";
 "records_duration" = "时长";
@@ -859,3 +859,14 @@
 "notes_bookEmptyTitle" = "这本书还没有读书笔记";
 "notes_bookEmptyDetail" = "桌面端同步的笔记里没有匹配到这本书。";
 "notes_invalidFilesWarning" = "有 %@ 个笔记文件无法读取，已跳过。";
+"records_doubanRating" = "豆瓣评分";
+"data_backfillTitle" = "补全豆瓣简介与评分";
+"data_backfillDesc" = "按需从豆瓣抓取缺少的简介和社区评分，写入本机并参与备份。";
+"data_backfillAction" = "开始补全";
+"data_backfillRunning" = "正在补全…";
+"data_backfillResult" = "补全完成：简介 %@ 条 · 评分 %@ 条 · 失败 %@ 条";
+"data_backfillEmpty" = "没有需要补全的简介或评分";
+"records_loadingMetadata" = "正在读取豆瓣简介…";
+"records_doubanTop250" = "豆瓣 Top250";
+"records_top250Rank" = "第 %@ 名";
+"notes_count" = "%@ 条笔记";

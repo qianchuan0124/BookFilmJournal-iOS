@@ -14,6 +14,7 @@ private enum PlanItemFilter: String, CaseIterable, Identifiable {
 
 struct PlanDetailView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Top250Store.self) private var top250
     @Environment(\.dismiss) private var dismiss
 
     let folderID: UUID
@@ -208,7 +209,11 @@ struct PlanDetailView: View {
     }
 
     private func planRow(index: Int, item: PlanItem) -> some View {
-        HStack(spacing: 8) {
+        let matched = store.record(subjectID: item.subjectID, mediaType: item.mediaType)
+        let topRank = top250.rank(media: item.mediaType, subjectID: item.subjectID)
+        let myRating = (item.isRead || matched?.status == .done) ? (matched?.rating ?? 0) : 0
+        let communityRating = item.communityRating > 0 ? item.communityRating : (matched?.communityRating ?? 0)
+        return HStack(spacing: 8) {
             HStack(spacing: 10) {
                 Text("\(index + 1)")
                     .font(.system(size: 10.5, weight: .bold))
@@ -217,36 +222,56 @@ struct PlanDetailView: View {
                 CoverArtwork(art: item.art, urlString: store.coverRemoteURL(for: item.subjectID, media: item.mediaType, fallback: item.coverURL), localKey: store.coverLocalKey(for: item.subjectID))
                     .frame(width: 42, height: 62)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.displayTitle)
                         .font(.appBody)
                         .fontWeight(.semibold)
                         .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                    Text(detailText(for: item))
-                        .font(.appCaption)
-                        .foregroundStyle(Theme.text3)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                    HStack(spacing: 5) {
+                        TagView(text: item.readStatusLabel, style: item.isRead ? .read : .wish)
+                        if topRank > 0 {
+                            Top250Badge(rank: topRank)
+                        }
+                        if myRating > 0 {
+                            Text("★\(myRating)")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Theme.star)
+                        } else if communityRating > 0 {
+                            Text("豆瓣 \(String(format: "%.1f", communityRating))")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(Theme.star)
+                        }
+                    }
+                    let meta = detailText(for: item)
+                    if !meta.isEmpty {
+                        Text(meta)
+                            .font(.appCaption)
+                            .foregroundStyle(Theme.text3)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 0)
             }
 
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.text4)
-                .frame(width: 32, height: 52)
-                .accessibilityHidden(true)
+            if filter == .all {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.text4)
+                    .frame(width: 24, height: 52)
+                    .accessibilityHidden(true)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            if let record = store.record(subjectID: item.subjectID, mediaType: item.mediaType) {
+            if let record = matched {
                 detailRecord = record
             } else {
                 detailItem = item
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         .overlay(
@@ -280,8 +305,7 @@ struct PlanDetailView: View {
     }
 
     private func detailText(for item: PlanItem) -> String {
-        let record = store.records.first { $0.subjectID == item.subjectID && !$0.isDeleted }
-        let status = item.readStatusLabel
+        let record = store.record(subjectID: item.subjectID, mediaType: item.mediaType)
         var stats = item.statsText
         for prefix in [L10n.Plan.watched, L10n.Plan.unwatched, L10n.Plan.read, L10n.Plan.unread] {
             if stats.hasPrefix(prefix) {
@@ -293,7 +317,7 @@ struct PlanDetailView: View {
             stats = record?.durationText ?? L10n.Plan.durationUnset
         }
         let release = item.mediaType == .movie ? (item.releaseDate ?? record?.releaseDate ?? record?.year) : nil
-        return [release, stats, status].compactMap { value in
+        return [release, stats].compactMap { value in
             guard let value, !value.isEmpty else { return nil }
             return value
         }.joined(separator: " · ")
@@ -310,6 +334,7 @@ struct PlanDetailView: View {
 
 struct PlanItemDetailSheet: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Top250Store.self) private var top250
     @Environment(\.dismiss) private var dismiss
 
     let item: PlanItem
@@ -334,6 +359,15 @@ struct PlanItemDetailSheet: View {
     }
 
     var body: some View {
+        let matchedRecord = store.doneRecord(mediaType: item.mediaType, subjectID: item.subjectID, title: item.title)
+        let myRating = (item.isRead || matchedRecord != nil) ? (matchedRecord?.rating ?? 0) : 0
+        let communityRating = item.communityRating > 0 ? item.communityRating : (matchedRecord?.communityRating ?? 0)
+        let myComment = (item.isRead || matchedRecord != nil)
+            ? (matchedRecord?.comment ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            : ""
+        let summaryText = (item.summary.isEmpty ? (matchedRecord?.summary ?? "") : item.summary)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
         SheetScaffold {
             VStack(spacing: 0) {
                 SheetGrabber()
@@ -346,10 +380,15 @@ struct PlanItemDetailSheet: View {
                         .frame(width: 78, height: 116)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.title)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(Theme.text)
-                            .lineLimit(3)
+                        HStack(spacing: 6) {
+                            Text(item.displayTitle)
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(3)
+                            if top250.isTop250(media: item.mediaType, subjectID: item.subjectID) {
+                                Top250Badge()
+                            }
+                        }
                         HStack(spacing: 5) {
                             TagView(text: item.readStatusLabel, style: item.isRead ? .read : .wish)
                             TagView(text: item.mediaType.noun, style: .neutral)
@@ -365,6 +404,17 @@ struct PlanItemDetailSheet: View {
                     FieldRow(label: L10n.Plan.status) {
                         Text(item.readStatusLabel)
                             .foregroundStyle(Theme.text)
+                    }
+                    if myRating > 0 {
+                        FieldRow(label: L10n.Records.myRating) {
+                            Text(matchedRecord?.ratingText ?? "")
+                                .foregroundStyle(Theme.star)
+                        }
+                    } else if communityRating > 0 {
+                        FieldRow(label: L10n.Records.doubanRating) {
+                            Text(String(format: "%.1f", communityRating))
+                                .foregroundStyle(Theme.star)
+                        }
                     }
                     if item.mediaType == .movie {
                         FieldRow(label: L10n.Plan.releaseDate) {
@@ -398,6 +448,33 @@ struct PlanItemDetailSheet: View {
                             .font(.appCaption)
                             .foregroundStyle(Theme.text3)
                     }
+                }
+
+                if !myComment.isEmpty {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(L10n.Records.thoughts)
+                            .font(.appBodySmall)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.text2)
+                        Text(myComment)
+                            .font(.appCaption)
+                            .foregroundStyle(Theme.text2)
+                            .lineSpacing(4)
+                    }
+                }
+
+                if !summaryText.isEmpty {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(L10n.Data.summary)
+                            .font(.appBodySmall)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.text2)
+                        Text(summaryText)
+                            .font(.appCaption)
+                            .foregroundStyle(Theme.text2)
+                            .lineSpacing(4)
+                    }
+                    .padding(.horizontal, 2)
                 }
 
                 if item.mediaType == .book {
@@ -576,7 +653,9 @@ struct WishPickerSheet: View {
                 releaseDate: record.releaseDate,
                 pages: record.pages,
                 wordCount: record.wordCount,
-                durationMinutes: record.durationMinutes
+                durationMinutes: record.durationMinutes,
+                summary: record.summary,
+                communityRating: record.communityRating
             )
             store.addPlanItem(item)
             position += 1
@@ -686,7 +765,7 @@ struct DoulistPickerSheet: View {
                                         .frame(width: 42, height: 62)
                                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(item.title)
+                                        Text(item.displayTitle)
                                             .font(.appBody)
                                             .fontWeight(.semibold)
                                             .foregroundStyle(Theme.text)
@@ -743,7 +822,9 @@ struct DoulistPickerSheet: View {
                     releaseDate: item.releaseDate,
                     pages: item.pages,
                     wordCount: item.wordCount,
-                    durationMinutes: item.durationMinutes
+                    durationMinutes: item.durationMinutes,
+                    summary: item.summary,
+                    communityRating: item.communityRating
                 )
             )
             position += 1

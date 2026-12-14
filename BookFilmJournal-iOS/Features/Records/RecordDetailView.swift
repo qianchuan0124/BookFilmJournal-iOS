@@ -5,6 +5,7 @@ import UIKit
 
 struct RecordDetailView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Top250Store.self) private var top250
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -16,6 +17,8 @@ struct RecordDetailView: View {
     @State private var showNotes = false
     @State private var showCoverPicker = false
     @State private var showCoverPreview = false
+    @State private var isLoadingMetadata = false
+    @State private var bookNoteCount: Int?
     @State private var toast: String?
 
     private var record: MediaRecord? { store.record(id: recordID) }
@@ -41,33 +44,35 @@ struct RecordDetailView: View {
                         if record.mediaType == .book {
                             bookNotesCard(record)
                         }
-                        sectionTitle(L10n.Records.thoughts, trailing: record.comment.isEmpty ? nil : (toast == L10n.Records.copied ? L10n.Records.copied : L10n.Records.copy)) {
-                            if !record.comment.isEmpty {
-                                #if canImport(UIKit)
-                                UIPasteboard.general.string = record.comment
-                                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                toast = L10n.Records.copied
-                                #endif
+                        let hasComment = !record.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        let hasSummary = !record.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if hasComment {
+                            narrativeSection(title: L10n.Records.thoughts, text: record.comment)
+                            if hasSummary {
+                                narrativeSection(title: L10n.Data.summary, text: record.summary)
                             }
-                        }
-                        if record.comment.isEmpty {
-                            VStack(spacing: 12) {
-                                Text(L10n.Records.noThoughtsYet)
+                        } else if hasSummary {
+                            narrativeSection(title: L10n.Data.summary, text: record.summary)
+                        } else {
+                            sectionTitle(L10n.Records.thoughts)
+                            if isLoadingMetadata {
+                                Text(L10n.Records.loadingMetadata)
                                     .font(.appCaption)
                                     .foregroundStyle(Theme.text3)
-                                Button(L10n.Records.goToAdd) { showEdit = true }
-                                    .buttonStyle(GoldButtonStyle(height: 40, radius: 11))
-                                    .frame(width: 128)
+                                    .padding(.vertical, 14)
+                                    .padding(.horizontal, 2)
+                            } else {
+                                VStack(spacing: 12) {
+                                    Text(L10n.Records.noThoughtsYet)
+                                        .font(.appCaption)
+                                        .foregroundStyle(Theme.text3)
+                                    Button(L10n.Records.goToAdd) { showEdit = true }
+                                        .buttonStyle(GoldButtonStyle(height: 40, radius: 11))
+                                        .frame(width: 128)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 18)
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 18)
-                        } else {
-                            Text(record.comment)
-                                .font(.appBody)
-                                .foregroundStyle(Theme.text2)
-                                .lineSpacing(6)
-                                .textSelection(.enabled)
-                                .padding(.horizontal, 2)
                         }
 
                         sectionTitle(L10n.Records.actions)
@@ -113,6 +118,12 @@ struct RecordDetailView: View {
                     .padding(.horizontal, 16)
                 }
                 .toast(message: $toast)
+                .task(id: recordID) {
+                    await fetchMetadataIfNeeded()
+                }
+                .task(id: recordID) {
+                    await loadBookNoteCount()
+                }
                 .sheet(isPresented: $showEdit) {
                     RecordEditorView(record: record, mediaType: record.mediaType, status: record.status, onSaved: { toast = L10n.Records.recordUpdated })
                         .presentationDetents([.large])
@@ -139,31 +150,104 @@ struct RecordDetailView: View {
         }
     }
 
+    private func loadBookNoteCount() async {
+        guard let record, record.mediaType == .book else {
+            bookNoteCount = nil
+            return
+        }
+        do {
+            let loaded = try await BookNotesService.load()
+            bookNoteCount = loaded.notes.filter {
+                BookNotesService.matches(bookTitle: record.title, noteTitle: $0.title)
+            }.count
+        } catch {
+            bookNoteCount = nil
+        }
+    }
+
+    private func fetchMetadataIfNeeded() async {
+        guard let record,
+              record.subjectID.allSatisfy(\.isNumber),
+              SummaryQuality.isIncomplete(record.summary) || record.communityRating == 0 else { return }
+        isLoadingMetadata = true
+        defer { isLoadingMetadata = false }
+        guard let meta = await SubjectDetailService.fetch(
+            subjectID: record.subjectID,
+            media: record.mediaType,
+            typeHint: nil,
+            cookie: KeychainStore.loadCookie()
+        ) else { return }
+        _ = store.applyMetadata(
+            mediaType: record.mediaType,
+            subjectID: record.subjectID,
+            summary: meta.summary,
+            communityRating: meta.communityRating
+        )
+    }
+
     private func detailTop(_ record: MediaRecord) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Button {
-                showCoverPreview = true
-            } label: {
-                PosterCover(record: record)
-                    .frame(width: 118)
-                    .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+        let topRank = top250.rank(media: record.mediaType, subjectID: record.subjectID)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 14) {
+                Button {
+                    showCoverPreview = true
+                } label: {
+                    PosterCover(record: record)
+                        .frame(width: 104, height: 156)
+                        .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(record.displayTitle)
+                        .font(.appH1)
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(3)
+
+                    HStack(spacing: 6) {
+                        TagView(text: record.statusLabel, style: record.isWish ? .wish : .read)
+                        if topRank > 0 {
+                            Top250Badge(rank: topRank)
+                        }
+                    }
+
+                    if record.rating > 0 {
+                        HStack(spacing: 5) {
+                            Text(record.ratingText)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.star)
+                            Text(L10n.Records.myRating)
+                                .font(.appCaption)
+                                .foregroundStyle(Theme.text3)
+                        }
+                    } else if record.communityRating > 0 {
+                        HStack(spacing: 5) {
+                            Text(record.communityRatingText)
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Theme.star)
+                            Text(L10n.Records.doubanRating)
+                                .font(.appCaption)
+                                .foregroundStyle(Theme.text3)
+                        }
+                    } else {
+                        Text(record.ratingText)
+                            .font(.appCaption)
+                            .foregroundStyle(Theme.text4)
+                    }
+
+                    Text(heroMetaSummary(record))
+                        .font(.appCaption)
+                        .foregroundStyle(Theme.text3)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(.plain)
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text(record.title)
-                    .font(.appH1)
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(2)
-
-                infoRow(L10n.Records.myRating, value: record.ratingText, valueColor: record.rating > 0 ? Theme.star : Theme.text4)
-                Spacer(minLength: 0)
+            VStack(spacing: 0) {
                 if record.mediaType == .movie, let releaseDate = record.releaseDate, !releaseDate.isEmpty {
                     infoRow(L10n.Records.releaseDate, value: formattedReleaseDate(releaseDate), valueColor: Theme.text)
-                    Spacer(minLength: 0)
                 }
                 infoRow(recordDateLabel(record), value: record.displayDate, valueColor: Theme.text)
-                Spacer(minLength: 0)
                 if record.mediaType == .movie {
                     infoRow(L10n.Records.duration, value: record.statsText, valueColor: Theme.text)
                 } else {
@@ -172,19 +256,54 @@ struct RecordDetailView: View {
                         value: record.pages.map { L10n.Stats.pages(String($0)) } ?? L10n.Common.notSet,
                         valueColor: Theme.text
                     )
-                    Spacer(minLength: 0)
                     infoRow(
                         L10n.Records.words,
                         value: record.wordsText ?? L10n.Common.notSet,
                         valueColor: Theme.text
                     )
                 }
-                Spacer(minLength: 0)
-                infoRow(L10n.Records.source, value: record.isLocalEdited ? L10n.Records.doubanLocalEdit : L10n.Records.douban, valueColor: Theme.text)
+                infoRow(
+                    L10n.Records.source,
+                    value: record.isLocalEdited ? L10n.Records.doubanLocalEdit : L10n.Records.douban,
+                    valueColor: Theme.text,
+                    showsDivider: false
+                )
             }
-            .frame(height: 177, alignment: .top)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(Theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(Theme.border, lineWidth: 1)
+            )
         }
         .padding(.top, 2)
+    }
+
+    private func heroMetaSummary(_ record: MediaRecord) -> String {
+        if record.mediaType == .movie {
+            var parts: [String] = []
+            if let release = record.releaseDate, !release.isEmpty {
+                parts.append(String(release.prefix(4)))
+            } else if let year = record.year, !year.isEmpty {
+                parts.append(year)
+            }
+            if !record.statsText.isEmpty && record.statsText != "—" {
+                parts.append(record.statsText)
+            }
+            parts.append(record.displayDate)
+            return parts.joined(separator: " · ")
+        }
+        var parts: [String] = []
+        if let pages = record.pages, pages > 0 {
+            parts.append(L10n.Stats.pages(String(pages)))
+        }
+        if let words = record.wordsText, !words.isEmpty {
+            parts.append(words)
+        }
+        parts.append(record.displayDate)
+        return parts.joined(separator: " · ")
     }
 
     private func recordDateLabel(_ record: MediaRecord) -> String {
@@ -204,7 +323,28 @@ struct RecordDetailView: View {
         return DateFormatter.recordDate.string(from: date)
     }
 
-    private func infoRow(_ label: String, value: String, valueColor: Color) -> some View {
+    private func narrativeSection(title: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle(
+                title,
+                trailing: toast == L10n.Records.copied ? L10n.Records.copied : L10n.Records.copy
+            ) {
+                #if canImport(UIKit)
+                UIPasteboard.general.string = text
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                toast = L10n.Records.copied
+                #endif
+            }
+            Text(text)
+                .font(.appBody)
+                .foregroundStyle(Theme.text2)
+                .lineSpacing(6)
+                .textSelection(.enabled)
+                .padding(.horizontal, 2)
+        }
+    }
+
+    private func infoRow(_ label: String, value: String, valueColor: Color, showsDivider: Bool = true) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
                 .font(.appBodySmall)
@@ -216,9 +356,11 @@ struct RecordDetailView: View {
                 .foregroundStyle(valueColor)
                 .multilineTextAlignment(.trailing)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 3.5)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.border).frame(height: 1)
+            if showsDivider {
+                Rectangle().fill(Theme.border).frame(height: 1)
+            }
         }
     }
 
@@ -238,7 +380,7 @@ struct RecordDetailView: View {
                         .font(.appBodySmall)
                         .fontWeight(.semibold)
                         .foregroundStyle(Theme.text)
-                    Text(L10n.Notes.entryHint)
+                    Text((bookNoteCount ?? 0) > 0 ? L10n.Notes.count(String(describing: bookNoteCount ?? 0)) : L10n.Notes.entryHint)
                         .font(.appCaption)
                         .foregroundStyle(Theme.text3)
                         .lineLimit(1)
@@ -258,7 +400,7 @@ struct RecordDetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.plain)
-        .padding(.top, 10)
+        .padding(.top, 8)
     }
 
     private func resourceCard(_ record: MediaRecord) -> some View {
@@ -277,7 +419,7 @@ struct RecordDetailView: View {
                         .font(.appBodySmall)
                         .fontWeight(.semibold)
                         .foregroundStyle(Theme.goldDeep)
-                    Text(record.isWish ? L10n.Records.searchOnSite(String(describing: record.title)) : L10n.Records.searchSourcesHint)
+                    Text(record.isWish ? L10n.Records.searchOnSite(record.displayTitle) : L10n.Records.searchSourcesHint)
                         .font(.appCaption)
                         .foregroundStyle(Theme.text3)
                         .lineLimit(1)
@@ -301,7 +443,7 @@ struct RecordDetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.plain)
-        .padding(.top, 12)
+        .padding(.top, 14)
     }
 
     private func sectionTitle(_ title: String, trailing: String? = nil, action: (() -> Void)? = nil) -> some View {
@@ -345,7 +487,7 @@ struct ResourceSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(record.title)
+                        Text(record.displayTitle)
                             .font(.appH1)
                             .foregroundStyle(Theme.text)
                         Text("\(record.mediaType.label) · \(record.statusLabel) · \(record.statsText)")
@@ -360,7 +502,7 @@ struct ResourceSheet: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(Theme.text3)
-                    Text(record.title)
+                    Text(record.displayTitle)
                         .font(.system(size: 15))
                         .foregroundStyle(Theme.text)
                     Spacer()

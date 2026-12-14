@@ -362,7 +362,6 @@ enum BookNotesService {
 
                 if let existing = byKey[key] {
                     if isNewer(note, than: existing) {
-                        exact.remove(exactKey(for: existing))
                         exact.insert(noteExact)
                         byKey[key] = note
                     }

@@ -305,4 +305,104 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(store.doulistItems.first?.isRead == true)
         XCTAssertEqual(store.doulists.first?.readCount, 1)
     }
+
+
+    func testRecordDisplayTitleAndCommunityRating() {
+        var record = record("中文标题 / Original Title", subjectID: "display", status: .done)
+        record.communityRating = 8.7
+        XCTAssertEqual(record.displayTitle, "中文标题")
+        XCTAssertEqual(record.communityRatingText, "8.7")
+
+        record.communityRating = 0
+        XCTAssertTrue(record.communityRatingText.isEmpty)
+
+        var item = DoulistItem(
+            doulistID: UUID(), mediaType: .book, title: "中文标题 / Original Title",
+            subjectID: "display-item", isRead: false, art: .bookCream
+        )
+        XCTAssertEqual(item.displayTitle, "中文标题")
+        item.communityRating = 7.8
+        XCTAssertEqual(item.communityRatingText, "7.8")
+
+        var plan = PlanItem(
+            folderID: UUID(), mediaType: .book, title: "中文标题 / Original Title",
+            subjectID: "display-plan", isRead: false, art: .bookCream,
+            statsText: "", position: 0
+        )
+        XCTAssertEqual(plan.displayTitle, "中文标题")
+        plan.communityRating = 7.8
+        XCTAssertEqual(plan.communityRatingText, "7.8")
+    }
+
+
+    func testApplyMetadataFillsMissingSummaryAndRating() {
+        let subject = "metadata-1"
+        store.records = [record("记录", subjectID: subject)]
+        store.doulistItems = [
+            DoulistItem(doulistID: UUID(), mediaType: .book, title: "豆列",
+                        subjectID: subject, isRead: false, art: .bookCream)
+        ]
+        store.planItems = [
+            PlanItem(folderID: UUID(), mediaType: .book, title: "计划",
+                     subjectID: subject, isRead: false, art: .bookCream,
+                     statsText: "", position: 0)
+        ]
+
+        XCTAssertEqual(store.applyMetadata(mediaType: .book, subjectID: subject,
+                                           summary: "简介", communityRating: 8.6), 6)
+        XCTAssertEqual(store.records.first?.summary, "简介")
+        XCTAssertEqual(store.records.first?.communityRating, 8.6)
+        XCTAssertEqual(store.doulistItems.first?.summary, "简介")
+        XCTAssertEqual(store.doulistItems.first?.communityRating, 8.6)
+        XCTAssertEqual(store.planItems.first?.summary, "简介")
+        XCTAssertEqual(store.planItems.first?.communityRating, 8.6)
+
+        XCTAssertEqual(store.applyMetadata(mediaType: .book, subjectID: subject,
+                                           summary: "新简介", communityRating: 9.1), 0)
+        XCTAssertEqual(store.records.first?.summary, "简介")
+        XCTAssertEqual(store.records.first?.communityRating, 8.6)
+    }
+
+
+    func testApplyMetadataReplacesTruncatedSummaryWithFullCopy() {
+        let subject = "metadata-truncated"
+        let partial = String(repeating: "截断的简介", count: 20)
+        let full = partial + String(repeating: "完整后续内容", count: 20) + "。"
+        store.records = [record("记录", subjectID: subject)]
+        store.records[0].summary = partial
+        store.records[0].communityRating = 7.5
+
+        XCTAssertTrue(SummaryQuality.isIncomplete(partial))
+        XCTAssertEqual(store.applyMetadata(mediaType: .book, subjectID: subject,
+                                           summary: full, communityRating: nil), 1)
+        XCTAssertEqual(store.records.first?.summary, full)
+    }
+
+    func testLegacyRecordWithoutMetadataFieldsDecodes() throws {
+        let record = record("旧数据", subjectID: "legacy", status: .done)
+        let encoded = try JSONEncoder().encode(record)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "summary")
+        object.removeValue(forKey: "communityRating")
+        let legacy = try JSONSerialization.data(withJSONObject: object)
+
+        let decoded = try JSONDecoder().decode(MediaRecord.self, from: legacy)
+        XCTAssertEqual(decoded.title, "旧数据")
+        XCTAssertEqual(decoded.summary, "")
+        XCTAssertEqual(decoded.communityRating, 0)
+    }
+
+    func testRecordLookupPrefersDoneOverWish() {
+        var wish = record("钢铁侠", subjectID: "1432146", status: .wish, media: .movie)
+        wish.rating = 0
+        var done = record("钢铁侠", subjectID: "1432146", status: .done, media: .movie)
+        done.rating = 5
+        done.comment = "我的感想"
+        store.records = [wish, done]
+
+        let resolved = store.record(subjectID: "1432146", mediaType: .movie)
+        XCTAssertEqual(resolved?.id, done.id)
+        XCTAssertEqual(resolved?.status, .done)
+        XCTAssertEqual(resolved?.rating, 5)
+    }
 }

@@ -1,4 +1,4 @@
-# iOS 云同步与备份协议 v1.6
+# iOS 云同步与备份协议 v1.8
 
 本文是「书影记录」iOS 端（`BookFilmJournal-iOS`）的云同步与备份协议。
 
@@ -296,6 +296,18 @@ iOS 入口：**设置 → 读书笔记**，也可从读书记录、豆列书籍�
 - 快照 sidecar 的 `bookAnnotations` 和 `latest.json.counts.book_annotations` 仅供展示笔记数量，不能替代 notes JSON；
 - 桌面端恢复快照会自动合并 notes JSON；iOS 恢复 SQLite 快照后打开/刷新「读书笔记」即可读取同步目录中的 notes 文件。
 
+### 4.8 桌面 v0.1.2+ 字段兼容
+
+桌面端新增的 `summary`（简介）、`community_rating`（豆瓣评分）和 `position`（排序位次）中，`position` iOS 已在豆列条目、计划文件夹和计划条目中使用；`summary` / `community_rating` iOS 会读取、展示，并在快照 DB 中回写：
+
+- iOS 从桌面 SQLite 快照读取 `records/doulist_items/plan_items.summary` 和 `book_meta/movie_meta.community_rating`，用于记录、豆列和计划展示；
+- iOS 写回 SQLite 快照时会写入已知的 `summary` / `community_rating`，但 sidecar 不写这两个字段；如果 iOS 本地值为空，桌面端恢复时应保留本机已有值，避免被空值覆盖；
+- `summary_skip_ids` / `rating_skip_ids` 和 Top250 缓存属于本机状态，不同步；iOS 自行拉取 Top250 并缓存 7 天；
+- 桌面端恢复 iOS 快照时仍以桌面端已有简介/评分为准，iOS 只补空值；
+- iOS「设置 → 数据迁移」提供“补全豆瓣简介与评分”，按需抓取后只写本机，不写 sidecar；
+- 补全请求串行，单条间隔 1.2 秒；403/418/429/rate_limit 暂停 20 秒重试，仍失败则暂停该媒体类型；连续 3 次网络失败停止本轮；无简介/无评分条目写入本机 skip 列表，避免反复请求。该补全会在豆瓣同步完成后自动执行一次，也可在数据迁移页手动触发；App 启动时不再自动批量补全。
+- 简介若短且没有句末标点，视为页面 meta description 截断值；补全会重新请求完整 `intro`，拿到完整文案后允许覆盖截断值。打开记录详情时也会触发这一修复。
+
 ## 5. 清单 `latest.json`
 
 与桌面端字段一致：
@@ -523,3 +535,5 @@ App 回到前台时检查，满足以下全部条件才恢复：
 - v1.4：增加记录去重与同步删除残留清理；启动、豆瓣同步、云恢复后调用 `LibraryStore.reconcileRecords()`，清理已读替代旧想看产生的影子和回收站重复项；新增 `BookFilmJournal-iOSTests` 单元测试与 `Scripts/run_tests.sh`。
 - v1.5：兼容桌面端 notes JSON 读书笔记同步；新增只读「读书笔记」入口，支持 Apple Books/Kindle 笔记合并、去重、排序和搜索；兼容 `book_annotations` 数量字段，但笔记正文仍不随 SQLite 快照恢复。
 - v1.6：适配桌面端自动 notes 同步（生成快照自动导出、恢复快照自动合并）；iOS 读书笔记入口覆盖记录/豆列/计划书籍详情，并在快照有笔记但 notes JSON 缺失时提示。
+- v1.7：兼容桌面 v0.1.2+ 的 `summary` / `community_rating` / `position`；iOS 读取记录、豆列、计划的简介和豆瓣评分，Top250 本机缓存。
+- v1.8：iOS SQLite 快照写入已知 `summary` / `community_rating`（sidecar 仍不写）；增加豆瓣补全的串行限流、风控重试、失败跳过名单与豆瓣同步后自动补全；App 启动不再自动批量补全。

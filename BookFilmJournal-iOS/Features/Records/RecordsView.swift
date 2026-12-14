@@ -11,7 +11,6 @@ struct RecordsView: View {
     @State private var noteTitles: [String] = []
     @State private var jumpTarget: String?
     @State private var locateTarget: String?
-    @State private var showBackToTop: [String: Bool] = [:]
     @State private var detailRecord: MediaRecord?
     @State private var showAdd = false
     @State private var showSearch = false
@@ -216,94 +215,18 @@ struct RecordsView: View {
         let itemGroups = store.grouped(items)
         let isActive = media == itemMedia && status == itemStatus
         let layerKey = "\(itemMedia.rawValue)-\(itemStatus.rawValue)"
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    Color.clear
-                        .frame(height: 1)
-                        .id("records-top")
-
-                    if items.isEmpty {
-                        EmptyStateView(
-                            icon: itemMedia.icon,
-                            title: L10n.Records.emptyTitle(itemMedia.recordTitle),
-                            detail: L10n.Records.emptyDetail
-                        )
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 24)
-                        .padding(.horizontal, 16)
-                    } else {
-                        ForEach(Array(itemGroups.enumerated()), id: \.element.date) { index, group in
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(group.title)
-                                        .font(.system(size: 12.5, weight: .medium))
-                                        .foregroundStyle(Theme.text2)
-                                    Spacer()
-                                    Text("\(group.items.count) \(itemMedia.noun)")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(Theme.text4)
-                                }
-                                .padding(.horizontal, 2)
-                                PosterWallGrid(
-                                    records: group.items,
-                                    onTap: { record in detailRecord = record },
-                                    onAddToPlan: itemStatus == .wish ? { record in planRecord = record } : nil
-                                )
-                            }
-                            .id(monthAnchorID(groups: itemGroups, index: index, date: group.date))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                        }
-                    }
-                }
-                .padding(.top, 4)
-                .padding(.bottom, 82)
-            }
-            .scrollIndicators(.hidden)
-            .background(Theme.bg)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y > 260
-            } action: { _, scrolled in
-                showBackToTop[layerKey] = scrolled
-            }
-            .onChange(of: jumpTarget) { _, target in
-                guard isActive, let target else { return }
-                withAnimation(.easeOut(duration: 0.28)) {
-                    proxy.scrollTo(target, anchor: .center)
-                }
-                DispatchQueue.main.async { jumpTarget = nil }
-            }
-            .onChange(of: locateTarget) { _, target in
-                guard isActive, let target else { return }
-                withAnimation(.easeOut(duration: 0.28)) {
-                    proxy.scrollTo(target, anchor: .center)
-                }
-                DispatchQueue.main.async { locateTarget = nil }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if showBackToTop[layerKey] == true {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.28)) {
-                            proxy.scrollTo("records-top", anchor: .top)
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Theme.goldDeep)
-                            .frame(width: 42, height: 42)
-                            .background(Theme.surface, in: Circle())
-                            .overlay(Circle().stroke(Theme.goldBorder, lineWidth: 1))
-                            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.Records.backToTop)
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 72)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                }
-            }
-        }
+        RecordsScrollContainer(
+            items: items,
+            itemGroups: itemGroups,
+            itemMedia: itemMedia,
+            itemStatus: itemStatus,
+            isActive: isActive,
+            jumpTarget: $jumpTarget,
+            locateTarget: $locateTarget,
+            monthAnchorID: monthAnchorID,
+            onTap: { record in detailRecord = record },
+            onAddToPlan: itemStatus == .wish ? { record in planRecord = record } : nil
+        )
         .id("\(layerKey)-\(store.recordsRevision)")
         .opacity(isActive ? 1 : 0)
         .allowsHitTesting(isActive)
@@ -351,6 +274,145 @@ struct RecordsView: View {
             selectedYearID = "all"
             noteFilter = .all
             searchText = ""
+        }
+    }
+}
+
+private struct RecordsGridRow: Identifiable {
+    let id: String
+    let records: [MediaRecord]
+}
+
+private struct RecordsScrollContainer: View {
+    @Environment(Top250Store.self) private var top250
+    let items: [MediaRecord]
+    let itemGroups: [(date: Date, title: String, items: [MediaRecord])]
+    let itemMedia: MediaType
+    let itemStatus: RecordStatus
+    let isActive: Bool
+    @Binding var jumpTarget: String?
+    @Binding var locateTarget: String?
+    let monthAnchorID: ([(date: Date, title: String, items: [MediaRecord])], Int, Date) -> String
+    let onTap: (MediaRecord) -> Void
+    let onAddToPlan: ((MediaRecord) -> Void)?
+
+    @State private var showBackToTop = false
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    Color.clear
+                        .frame(height: 1)
+                        .id("records-top")
+
+                    if items.isEmpty {
+                        EmptyStateView(
+                            icon: itemMedia.icon,
+                            title: L10n.Records.emptyTitle(itemMedia.recordTitle),
+                            detail: L10n.Records.emptyDetail
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .padding(.horizontal, 16)
+                    } else {
+                        ForEach(Array(itemGroups.enumerated()), id: \.element.date) { index, group in
+                            let groupRows = stride(from: 0, to: group.items.count, by: 3).map { start -> RecordsGridRow in
+                                let slice = Array(group.items[start..<min(start + 3, group.items.count)])
+                                let id = "\(group.date.timeIntervalSince1970)-\(slice.map(\.id.uuidString).joined(separator: "|"))"
+                                return RecordsGridRow(id: id, records: slice)
+                            }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(group.title)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(Theme.text2)
+                                Spacer()
+                                Text("\(group.items.count) \(itemMedia.noun)")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Theme.text4)
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.top, index == 0 ? 9 : 18)
+                            .padding(.bottom, 10)
+                            .id(monthAnchorID(itemGroups, index, group.date))
+
+                            ForEach(Array(groupRows.enumerated()), id: \.element.id) { rowIndex, row in
+                                HStack(alignment: .top, spacing: 10) {
+                                    ForEach(row.records) { record in
+                                        PosterCardView(
+                                            record: record,
+                                            isTop250: top250.isTop250(media: record.mediaType, subjectID: record.subjectID),
+                                            onTap: { onTap(record) }
+                                        )
+                                        .equatable()
+                                        .frame(maxWidth: .infinity)
+                                        .contextMenu {
+                                            if let onAddToPlan {
+                                                Button {
+                                                    onAddToPlan(record)
+                                                } label: {
+                                                    Label(L10n.Plan.addToPlan, systemImage: "folder.badge.plus")
+                                                }
+                                            }
+                                        }
+                                    }
+                                    ForEach(0..<max(0, 3 - row.records.count), id: \.self) { _ in
+                                        Color.clear
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, rowIndex == groupRows.count - 1 ? 9 : 14)
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 4)
+                .padding(.bottom, 82)
+            }
+            .scrollIndicators(.hidden)
+            .background(Theme.bg)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y > 260
+            } action: { _, scrolled in
+                showBackToTop = scrolled
+            }
+            .onChange(of: jumpTarget) { _, target in
+                guard isActive, let target else { return }
+                withAnimation(.easeOut(duration: 0.28)) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+                DispatchQueue.main.async { jumpTarget = nil }
+            }
+            .onChange(of: locateTarget) { _, target in
+                guard isActive, let target else { return }
+                withAnimation(.easeOut(duration: 0.28)) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+                DispatchQueue.main.async { locateTarget = nil }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if showBackToTop {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.28)) {
+                            proxy.scrollTo("records-top", anchor: .top)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.goldDeep)
+                            .frame(width: 42, height: 42)
+                            .background(Theme.surface, in: Circle())
+                            .overlay(Circle().stroke(Theme.goldBorder, lineWidth: 1))
+                            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Records.backToTop)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 72)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
         }
     }
 }
@@ -512,7 +574,9 @@ private struct AddToPlanSheet: View {
                                         releaseDate: record.releaseDate,
                                         pages: record.pages,
                                         wordCount: record.wordCount,
-                                        durationMinutes: record.durationMinutes
+                                        durationMinutes: record.durationMinutes,
+                                        summary: record.summary,
+                                        communityRating: record.communityRating
                                     )
                                 )
                                 onAdded()

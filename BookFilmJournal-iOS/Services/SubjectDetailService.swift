@@ -1,5 +1,11 @@
 import Foundation
 
+enum SubjectDetailFailure: Error, Sendable {
+    case rateLimited
+    case network
+    case unavailable
+}
+
 struct SubjectDetailMeta {
     var coverURL: String?
     var durationMinutes: Int?
@@ -7,6 +13,8 @@ struct SubjectDetailMeta {
     var wordCount: Int?
     var year: String?
     var releaseDate: String?
+    var summary: String? = nil
+    var communityRating: Double? = nil
 }
 
 private final class SubjectSummaryBox: NSObject {
@@ -15,12 +23,20 @@ private final class SubjectSummaryBox: NSObject {
 }
 
 enum SubjectDetailService {
+    /// 豆瓣详情请求使用独立会话，避免 App 里残留的登录 Cookie 让匿名请求返回 400/rate_limit。
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
+    }()
     private static let summaryCache: NSCache<NSString, SubjectSummaryBox> = {
         let cache = NSCache<NSString, SubjectSummaryBox>()
         cache.countLimit = 2000
         return cache
     }()
-    static func fetch(subjectID: String, media: MediaType, typeHint: String?, cookie: String?, debug: ((String) -> Void)? = nil) async -> SubjectDetailMeta? {
+    static func fetch(subjectID: String, media: MediaType, typeHint: String?, cookie: String?, debug: ((String) -> Void)? = nil, failure: ((SubjectDetailFailure) -> Void)? = nil) async -> SubjectDetailMeta? {
         let path: String
         if typeHint == "tv" {
             path = "tv"
@@ -41,13 +57,20 @@ enum SubjectDetailService {
                 request.setValue(cookie, forHTTPHeaderField: "Cookie")
             }
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await session.data(for: request)
                 let code = (response as? HTTPURLResponse)?.statusCode ?? -1
                 debug?("detail id=\(subjectID) type=\(path) cookie=\(useCookie) status=\(code) bytes=\(data.count)")
+                if code == 403 || code == 418 || code == 429 || (code == 400 && String(decoding: data.prefix(512), as: UTF8.self).contains("rate_limit")) {
+                    failure?(.rateLimited)
+                    return nil
+                }
                 guard (200..<300).contains(code),
                       let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
                     if !(200..<300).contains(code) {
+                        failure?(.network)
                         debug?("detail failed id=\(subjectID) body=\(String(decoding: data.prefix(160), as: UTF8.self))")
+                    } else {
+                        failure?(.unavailable)
                     }
                     return nil
                 }
@@ -64,16 +87,27 @@ enum SubjectDetailService {
                     pages: pageCount,
                     wordCount: wordCount,
                     year: year?.isEmpty == false ? year : nil,
-                    releaseDate: release
+                    releaseDate: release,
+                    summary: (string(object["intro"])?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 },
+                    communityRating: communityRating(from: object, media: media)
                 )
             } catch {
+                failure?(.network)
                 debug?("detail error id=\(subjectID) \(error.localizedDescription)")
                 return nil
             }
         }
-        if let result = await perform(useCookie: cookie?.isEmpty == false) { return result }
-        if cookie?.isEmpty == false, let result = await perform(useCookie: false) { return result }
-        if media == .movie { return await fetchMovieAbstract(subjectID: subjectID, debug: debug) }
+        let useCookie = cookie?.isEmpty == false
+        if let result = await perform(useCookie: useCookie) {
+            if !SummaryQuality.isIncomplete(result.summary ?? "") { return result }
+            if let retry = await perform(useCookie: false),
+               !SummaryQuality.isIncomplete(retry.summary ?? "") {
+                return retry
+            }
+            return result
+        }
+        if useCookie, let result = await perform(useCookie: false) { return result }
+        if media == .movie { return await fetchMovieAbstract(subjectID: subjectID, debug: debug, failure: failure) }
         return nil
     }
 
@@ -90,7 +124,7 @@ enum SubjectDetailService {
         return result
     }
 
-    private static func fetchMovieAbstract(subjectID: String, debug: ((String) -> Void)?) async -> SubjectDetailMeta? {
+    private static func fetchMovieAbstract(subjectID: String, debug: ((String) -> Void)?, failure: ((SubjectDetailFailure) -> Void)? = nil) async -> SubjectDetailMeta? {
         guard let url = URL(string: "https://movie.douban.com/j/subject_abstract?subject_id=\(subjectID)") else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
@@ -99,20 +133,69 @@ enum SubjectDetailService {
         request.setValue("https://movie.douban.com/", forHTTPHeaderField: "Referer")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await session.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
             debug?("abstract id=\(subjectID) status=\(code) bytes=\(data.count)")
+            if code == 403 || code == 418 || code == 429 || (code == 400 && String(decoding: data.prefix(512), as: UTF8.self).contains("rate_limit")) {
+                failure?(.rateLimited)
+                return nil
+            }
             guard (200..<300).contains(code),
                   let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  let subject = object["subject"] as? [String: Any] else { return nil }
+                  let subject = object["subject"] as? [String: Any] else {
+                failure?(code >= 200 && code < 300 ? .unavailable : .network)
+                return nil
+            }
             let duration = durationMinutes(from: subject["duration"])
             let year = string(subject["release_year"]) ?? string(subject["year"])
-            guard duration != nil || year != nil else { return nil }
-            return SubjectDetailMeta(durationMinutes: duration, pages: nil, wordCount: nil, year: year, releaseDate: year)
+            let summary = (string(subject["intro"])?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            let communityRating = communityRating(from: subject, media: .movie)
+            guard duration != nil || year != nil || summary != nil || (communityRating ?? 0) > 0 else { return nil }
+            return SubjectDetailMeta(
+                durationMinutes: duration,
+                pages: nil,
+                wordCount: nil,
+                year: year,
+                releaseDate: year,
+                summary: summary,
+                communityRating: communityRating
+            )
         } catch {
+            failure?(.network)
             debug?("abstract error id=\(subjectID) \(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// 豆瓣 rexxar 的 intro 偶尔为空，用移动版条目页的 description 兜底。
+    static func fetchPageSummary(subjectID: String, media: MediaType, cookie: String?) async -> String? {
+        let host = media == .book ? "book" : "movie"
+        guard let url = URL(string: "https://m.douban.com/\(host)/subject/\(subjectID)/") else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        if let cookie, !cookie.isEmpty { request.setValue(cookie, forHTTPHeaderField: "Cookie") }
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse else { return nil }
+        guard http.statusCode == 200 else { return nil }
+        let html = String(decoding: data, as: UTF8.self)
+        let pattern = #"<meta[^>]+(?:name|property)="(?:description|og:description)"[^>]+content="([^"]+)""#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: html) else { return nil }
+        var text = String(html[range])
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let summaryRange = text.range(of: #"^.*?简介[:：]\s*"#, options: .regularExpression) {
+            text.removeSubrange(summaryRange)
+        }
+        let result = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.isEmpty ? nil : result
     }
 
     private static func releaseDate(from object: [String: Any]) -> String? {
@@ -162,6 +245,21 @@ enum SubjectDetailService {
             }
         }
         if let text = string(value), let number = Int(text.filter(\.isNumber)) { return number > 0 ? number : nil }
+        return nil
+    }
+
+    private static func communityRating(from object: [String: Any], media: MediaType) -> Double? {
+        let value: Any?
+        if media == .movie {
+            let subject = object["subject"] as? [String: Any] ?? object
+            let rating = subject["rating"] ?? object["rating"]
+            value = (rating as? [String: Any])?["value"] ?? subject["rate"] ?? rating
+        } else {
+            let rating = object["rating"]
+            value = (rating as? [String: Any])?["value"] ?? rating
+        }
+        if let number = value as? NSNumber { return max(0, min(10, number.doubleValue)) }
+        if let text = value as? String, let number = Double(text) { return max(0, min(10, number)) }
         return nil
     }
 

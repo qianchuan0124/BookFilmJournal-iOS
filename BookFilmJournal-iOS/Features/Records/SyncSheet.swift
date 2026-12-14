@@ -315,6 +315,7 @@ struct SyncSheet: View {
                 isSyncing = false
                 refreshLastSync()
                 onCompleted?()
+                Task { _ = await MetadataBackfillService.run(store: store) }
                 if syncDoulists {
                     toast = L10n.Sync.doneFull(String(describing: result.added), String(describing: result.updated), String(describing: result.removed), String(describing: result.doulists), String(describing: result.doulistItems))
                 } else {

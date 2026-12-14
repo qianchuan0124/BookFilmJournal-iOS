@@ -23,8 +23,16 @@ struct DoulistView: View {
     @State private var submittedKeyword = ""
     @State private var toast: String?
 
-    private var doulistItemsByID: [UUID: [DoulistItem]] {
-        Dictionary(grouping: store.doulistItems, by: \.doulistID)
+    private var doulistPreviewItemsByID: [UUID: [DoulistItem]] {
+        var result: [UUID: [DoulistItem]] = [:]
+        for item in store.doulistItems {
+            var list = result[item.doulistID, default: []]
+            if list.count < 4 {
+                list.append(item)
+                result[item.doulistID] = list
+            }
+        }
+        return result
     }
 
     private var doulists: [Doulist] {
@@ -42,6 +50,8 @@ struct DoulistView: View {
     }
 
     var body: some View {
+        let filteredDoulists = doulists
+        let previewItemsByID = doulistPreviewItemsByID
         PageScaffoldNoScroll {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top) {
@@ -113,7 +123,7 @@ struct DoulistView: View {
             .padding(.top, 4)
         } content: {
             List {
-                if doulists.isEmpty {
+                if filteredDoulists.isEmpty {
                     EmptyStateView(icon: "list.bullet.rectangle", title: L10n.Doulist.empty, detail: submittedKeyword.isEmpty ? nil : L10n.Doulist.retryKeyword)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 20)
@@ -121,8 +131,8 @@ struct DoulistView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
-                ForEach(doulists) { doulist in
-                    DoulistCard(doulist: doulist, items: doulistItemsByID[doulist.id] ?? [], query: submittedKeyword)
+                ForEach(filteredDoulists) { doulist in
+                    DoulistCard(doulist: doulist, items: previewItemsByID[doulist.id] ?? [], query: submittedKeyword)
                         .equatable()
                         .contentShape(Rectangle())
                         .onTapGesture { router.push(.doulistDetail(doulist.id)) }
@@ -131,7 +141,7 @@ struct DoulistView: View {
                         .listRowSeparator(.hidden)
                 }
                 .onMove { source, destination in
-                    var reordered = doulists
+                    var reordered = filteredDoulists
                     reordered.move(fromOffsets: source, toOffset: destination)
                     withAnimation(.easeOut(duration: 0.16)) {
                         store.reorderDoulists(reordered.map(\.id))
@@ -140,6 +150,7 @@ struct DoulistView: View {
                 }
             }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 134)
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .contentMargins(.top, 6, for: .scrollContent)
@@ -250,7 +261,8 @@ struct DoulistMosaic: View {
                 CoverArtwork(
                     art: items[0].art,
                     urlString: items[0].coverURL,
-                    localKey: items[0].subjectID
+                    localKey: items[0].subjectID,
+                    thumbnailMaxPixelSize: 180
                 )
                 .frame(width: 54, height: 78)
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -278,7 +290,8 @@ struct DoulistMosaic: View {
             CoverArtwork(
                 art: item.art,
                 urlString: item.coverURL,
-                localKey: item.subjectID
+                localKey: item.subjectID,
+                thumbnailMaxPixelSize: 180
             )
             .clipped()
         } else {

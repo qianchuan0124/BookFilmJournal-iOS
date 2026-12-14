@@ -71,6 +71,23 @@ enum CoverSource: String, Codable, Hashable {
     case link
 }
 
+enum SummaryQuality {
+    /// 豆瓣页面 meta description 常把简介截断在半句话处；短且没有句末标点时视为不完整。
+    static func isIncomplete(_ summary: String) -> Bool {
+        let text = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return true }
+        guard text.count < 160 else { return false }
+        let endings = CharacterSet(charactersIn: "。！？.!?…」』”\"")
+        guard let last = text.unicodeScalars.last else { return true }
+        return !endings.contains(last)
+    }
+
+    static func shouldReplace(_ existing: String, with candidate: String) -> Bool {
+        if existing.isEmpty { return !candidate.isEmpty }
+        return isIncomplete(existing) && candidate.count >= existing.count + 40
+    }
+}
+
 struct MediaRecord: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
     var mediaType: MediaType
@@ -98,8 +115,18 @@ struct MediaRecord: Identifiable, Codable, Hashable {
     var deletedAt: Date?
     var deleteSource: DeleteSource?
     var isHidden: Bool? = nil
+    var summary: String = ""
+    var communityRating: Double = 0
 
     var isDeleted: Bool { deletedAt != nil }
+    var displayTitle: String {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let separator = text.range(of: " / ") else { return text }
+        return String(text[..<separator.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    var communityRatingText: String {
+        communityRating > 0 ? String(format: "%.1f", communityRating) : ""
+    }
     var isCustomCover: Bool {
         coverSource == .builtin || coverSource == .link || (coverSource == nil && localCover == true)
     }
@@ -214,8 +241,24 @@ struct DoulistItem: Identifiable, Codable, Hashable {
     var comment: String? = nil
     var intro: String? = nil
     var createdAt: Date? = nil
+    var summary: String = ""
+    var communityRating: Double = 0
 
     var readStatusLabel: String { isRead ? mediaType.doneLabel : mediaType.undoneLabel }
+    var displayTitle: String { Self.displayTitle(title) }
+    var communityRatingText: String { communityRating > 0 ? String(format: "%.1f", communityRating) : "" }
+    var displayRatingLine: String? {
+        if isRead {
+            guard let rating, rating > 0 else { return nil }
+            return "我的评分 \(rating)"
+        }
+        return communityRating > 0 ? "豆瓣评分 \(communityRatingText)" : nil
+    }
+    static func displayTitle(_ title: String) -> String {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let separator = text.range(of: " / ") else { return text }
+        return String(text[..<separator.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var statsText: String {
         if mediaType == .movie {
@@ -273,8 +316,12 @@ struct PlanItem: Identifiable, Codable, Hashable {
     var wordCount: Int? = nil
     var durationMinutes: Int? = nil
     var statsUpdatedAt: Date? = nil
+    var summary: String = ""
+    var communityRating: Double = 0
 
     var readStatusLabel: String { isRead ? mediaType.doneLabel : mediaType.undoneLabel }
+    var displayTitle: String { DoulistItem.displayTitle(title) }
+    var communityRatingText: String { communityRating > 0 ? String(format: "%.1f", communityRating) : "" }
     var toggleReadLabel: String {
         isRead ? L10n.Plan.markUnread(mediaType.undoneLabel) : L10n.Plan.markRead(mediaType.doneLabel)
     }

@@ -1061,6 +1061,7 @@ enum DesktopSnapshotBridge {
         comment_overridden INTEGER NOT NULL DEFAULT 0,
         comment TEXT NOT NULL DEFAULT '',
         intro TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
         word_count INTEGER NOT NULL DEFAULT 0,
         book_file TEXT NOT NULL DEFAULT '',
         source TEXT NOT NULL DEFAULT 'douban',
@@ -1096,6 +1097,7 @@ enum DesktopSnapshotBridge {
         rating INTEGER NOT NULL DEFAULT 0,
         comment TEXT NOT NULL DEFAULT '',
         intro TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
         position INTEGER NOT NULL DEFAULT 0,
         create_time TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'done',
@@ -1128,6 +1130,7 @@ enum DesktopSnapshotBridge {
         source TEXT NOT NULL DEFAULT '',
         source_id TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
         position INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT '',
         deleted_at TEXT NOT NULL DEFAULT '',
@@ -1145,12 +1148,14 @@ enum DesktopSnapshotBridge {
         subject_id TEXT PRIMARY KEY,
         pages INTEGER NOT NULL DEFAULT 0,
         pages_manual INTEGER NOT NULL DEFAULT 0,
+        community_rating REAL NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS movie_meta (
         subject_id TEXT PRIMARY KEY,
         duration_minutes INTEGER NOT NULL DEFAULT 0,
         duration_manual INTEGER NOT NULL DEFAULT 0,
+        community_rating REAL NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS settings (
@@ -1298,6 +1303,26 @@ enum DesktopSnapshotBridge {
                 try insertMovieMeta(db, subjectID: subjectID, duration: value.minutes, updatedAt: value.updatedAt, now: now)
             }
 
+            var communityRatings: [String: (media: MediaType, subjectID: String, rating: Double)] = [:]
+            func considerRating(_ media: MediaType, subjectID: String, rating: Double?) {
+                guard let rating, rating > 0 else { return }
+                let key = "\(media.rawValue)|\(subjectID)"
+                if let current = communityRatings[key], current.rating >= rating { return }
+                communityRatings[key] = (media, subjectID, rating)
+            }
+            for record in snapshot.records {
+                considerRating(record.mediaType, subjectID: record.subjectID, rating: record.communityRating)
+            }
+            for item in snapshot.doulistItems {
+                considerRating(item.mediaType, subjectID: item.subjectID, rating: item.communityRating)
+            }
+            for item in snapshot.planItems {
+                considerRating(item.mediaType, subjectID: item.subjectID, rating: item.communityRating)
+            }
+            for value in communityRatings.values {
+                try insertCommunityRating(db, media: value.media, subjectID: value.subjectID, rating: value.rating, now: now)
+            }
+
             try exec(db, "COMMIT")
         } catch {
             try? exec(db, "ROLLBACK")
@@ -1313,9 +1338,9 @@ enum DesktopSnapshotBridge {
         let sql = """
         INSERT OR REPLACE INTO records
         (media_type, subject_id, title, url, cover_url, cover_path, rating, marked_date,
-         effective_date, date_overridden, rating_overridden, comment_overridden, comment, intro,
+         effective_date, date_overridden, rating_overridden, comment_overridden, comment, intro, summary,
          word_count, book_file, source, status, synced_at, created_at, updated_at, deleted_at, deleted_by)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """
         let stmt = try prepare(db, sql)
         defer { sqlite3_finalize(stmt) }
@@ -1333,18 +1358,19 @@ enum DesktopSnapshotBridge {
         bind(stmt, 12, record.isLocalEdited ? 1 : 0)
         bind(stmt, 13, record.comment)
         bind(stmt, 14, record.intro)
-        bind(stmt, 15, Int64(record.wordCount ?? 0))
-        bind(stmt, 16, "")
-        bind(stmt, 17, record.isLocalEdited ? "local" : "douban")
-        bind(stmt, 18, record.status.rawValue)
-        bind(stmt, 19, now)
+        bind(stmt, 15, record.summary)
+        bind(stmt, 16, Int64(record.wordCount ?? 0))
+        bind(stmt, 17, "")
+        bind(stmt, 18, record.isLocalEdited ? "local" : "douban")
+        bind(stmt, 19, record.status.rawValue)
         bind(stmt, 20, now)
         bind(stmt, 21, now)
-        bind(stmt, 22, record.deletedAt.map { secondFormatter.string(from: $0) } ?? "")
+        bind(stmt, 22, now)
+        bind(stmt, 23, record.deletedAt.map { secondFormatter.string(from: $0) } ?? "")
         if let source = record.deleteSource {
-            bind(stmt, 23, source == .sync ? "sync" : "user")
+            bind(stmt, 24, source == .sync ? "sync" : "user")
         } else {
-            bind(stmt, 23, "")
+            bind(stmt, 24, "")
         }
         guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
     }
@@ -1400,9 +1426,9 @@ enum DesktopSnapshotBridge {
         let stmt = try prepare(db, """
         INSERT OR REPLACE INTO doulist_items
         (doulist_id, media_type, subject_id, title, url, cover_url, cover_path, rating,
-         comment, intro, position, create_time, status, duration_minutes, pages,
+         comment, intro, summary, position, create_time, status, duration_minutes, pages,
          word_count, year, release_date)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """)
         defer { sqlite3_finalize(stmt) }
         bind(stmt, 1, doulistID)
@@ -1415,14 +1441,15 @@ enum DesktopSnapshotBridge {
         bind(stmt, 8, Int64(item.rating ?? 0))
         bind(stmt, 9, item.comment ?? "")
         bind(stmt, 10, item.intro ?? "")
-        bind(stmt, 11, Int64(position))
-        bind(stmt, 12, item.createdAt.map { secondFormatter.string(from: $0) } ?? now)
-        bind(stmt, 13, item.isRead ? "done" : "wish")
-        bind(stmt, 14, Int64(item.durationMinutes ?? 0))
-        bind(stmt, 15, Int64(item.pages ?? 0))
-        bind(stmt, 16, Int64(item.wordCount ?? 0))
-        bind(stmt, 17, item.year ?? "")
-        bind(stmt, 18, item.releaseDate ?? "")
+        bind(stmt, 11, item.summary)
+        bind(stmt, 12, Int64(position))
+        bind(stmt, 13, item.createdAt.map { secondFormatter.string(from: $0) } ?? now)
+        bind(stmt, 14, item.isRead ? "done" : "wish")
+        bind(stmt, 15, Int64(item.durationMinutes ?? 0))
+        bind(stmt, 16, Int64(item.pages ?? 0))
+        bind(stmt, 17, Int64(item.wordCount ?? 0))
+        bind(stmt, 18, item.year ?? "")
+        bind(stmt, 19, item.releaseDate ?? "")
         guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
     }
 
@@ -1447,8 +1474,8 @@ enum DesktopSnapshotBridge {
         let stmt = try prepare(db, """
         INSERT OR REPLACE INTO plan_items
         (folder_id, media_type, subject_id, title, url, cover_url, cover_path, source,
-         source_id, note, position, created_at, deleted_at, status, release_date)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         source_id, note, summary, position, created_at, deleted_at, status, release_date)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """)
         defer { sqlite3_finalize(stmt) }
         bind(stmt, 1, folderID)
@@ -1461,11 +1488,12 @@ enum DesktopSnapshotBridge {
         bind(stmt, 8, item.source ?? "manual")
         bind(stmt, 9, item.sourceID ?? "")
         bind(stmt, 10, item.note)
-        bind(stmt, 11, Int64(item.position))
-        bind(stmt, 12, now)
-        bind(stmt, 13, item.deletedAt.map { secondFormatter.string(from: $0) } ?? "")
-        bind(stmt, 14, item.isRead ? "done" : "wish")
-        bind(stmt, 15, item.releaseDate ?? "")
+        bind(stmt, 11, item.summary)
+        bind(stmt, 12, Int64(item.position))
+        bind(stmt, 13, now)
+        bind(stmt, 14, item.deletedAt.map { secondFormatter.string(from: $0) } ?? "")
+        bind(stmt, 15, item.isRead ? "done" : "wish")
+        bind(stmt, 16, item.releaseDate ?? "")
         guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
     }
 
@@ -1488,6 +1516,38 @@ enum DesktopSnapshotBridge {
         bind(stmt, 3, "")
         bind(stmt, 4, updatedAt.map { secondFormatter.string(from: $0) } ?? now)
         guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
+    }
+
+    private static func insertCommunityRating(_ db: OpaquePointer, media: MediaType, subjectID: String, rating: Double, now: String) throws {
+        let table = media == .book ? "book_meta" : "movie_meta"
+        let value = max(0, min(10, rating))
+        if media == .book {
+            let stmt = try prepare(db, """
+            INSERT INTO book_meta (subject_id, pages, pages_manual, community_rating, updated_at)
+            VALUES (?,0,0,?,?)
+            ON CONFLICT(subject_id) DO UPDATE SET
+                community_rating=excluded.community_rating,
+                updated_at=excluded.updated_at
+            """)
+            defer { sqlite3_finalize(stmt) }
+            bind(stmt, 1, subjectID)
+            bind(stmt, 2, value)
+            bind(stmt, 3, now)
+            guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
+        } else {
+            let stmt = try prepare(db, """
+            INSERT INTO movie_meta (subject_id, duration_minutes, duration_manual, community_rating, updated_at)
+            VALUES (?,0,0,?,?)
+            ON CONFLICT(subject_id) DO UPDATE SET
+                community_rating=excluded.community_rating,
+                updated_at=excluded.updated_at
+            """)
+            defer { sqlite3_finalize(stmt) }
+            bind(stmt, 1, subjectID)
+            bind(stmt, 2, value)
+            bind(stmt, 3, now)
+            guard sqlite3_step(stmt) == SQLITE_DONE else { throw dbError(db) }
+        }
     }
 
     private static func insertMovieMeta(_ db: OpaquePointer, subjectID: String, duration: Int, updatedAt: Date?, now: String) throws {
@@ -1577,6 +1637,8 @@ enum DesktopSnapshotBridge {
         let wordCounts = try readBookWords(db)
         let pages = try readBookMeta(db)
         let movieDurations = try readMovieMeta(db)
+        let movieRatings = try readCommunityRatings(db, media: .movie)
+        let bookRatings = try readCommunityRatings(db, media: .book)
         records = records.map { record in
             var value = record
             if let words = wordCounts[record.subjectID] { value.wordCount = words }
@@ -1584,12 +1646,22 @@ enum DesktopSnapshotBridge {
             if record.mediaType == .movie, let duration = movieDurations[record.subjectID] {
                 value.durationMinutes = duration
             }
+            if let rating = (record.mediaType == .book ? bookRatings : movieRatings)[record.subjectID] {
+                value.communityRating = rating
+            }
             return value
         }
         let recordLookup = Dictionary(records.map { ($0.subjectID, $0) }, uniquingKeysWith: { first, _ in first })
 
         var doulists = try readDoulists(db)
-        let doulistItems = try readDoulistItems(db, records: recordLookup)
+        var doulistItems = try readDoulistItems(db, records: recordLookup)
+        doulistItems = doulistItems.map { item in
+            var value = item
+            if let rating = (item.mediaType == .book ? bookRatings : movieRatings)[item.subjectID] {
+                value.communityRating = rating
+            }
+            return value
+        }
         let itemCounts = Dictionary(grouping: doulistItems, by: \.doulistID).mapValues(\.count)
         let readCounts = Dictionary(grouping: doulistItems.filter(\.isRead), by: \.doulistID).mapValues(\.count)
         doulists = doulists.map { doulist in
@@ -1601,7 +1673,14 @@ enum DesktopSnapshotBridge {
         }
 
         var folders = try readPlanFolders(db)
-        let planItems = try readPlanItems(db, records: recordLookup)
+        var planItems = try readPlanItems(db, records: recordLookup)
+        planItems = planItems.map { item in
+            var value = item
+            if let rating = (item.mediaType == .book ? bookRatings : movieRatings)[item.subjectID] {
+                value.communityRating = rating
+            }
+            return value
+        }
         folders = folders.map { folder in
             var value = folder
             let items = planItems.filter { $0.folderID == folder.id }
@@ -1624,10 +1703,12 @@ enum DesktopSnapshotBridge {
     }
 
     private static func readRecords(_ db: OpaquePointer) throws -> [MediaRecord] {
+        let hasSummary = hasColumn(db, "records", "summary")
+        let summaryColumn = hasSummary ? ", summary" : ""
         let sql = """
         SELECT media_type, subject_id, title, url, rating, marked_date, effective_date,
                date_overridden, rating_overridden, comment_overridden, comment, intro,
-               word_count, status, deleted_at, deleted_by, cover_url
+               word_count, status, deleted_at, deleted_by, cover_url\(summaryColumn)
         FROM records ORDER BY id
         """
         let stmt = try prepare(db, sql)
@@ -1651,6 +1732,7 @@ enum DesktopSnapshotBridge {
             let deletedAt = parseDate(text(stmt, 14))
             let deletedBy = text(stmt, 15)
             let coverURL = text(stmt, 16)
+            let summary = hasSummary ? text(stmt, 17) : ""
             result.append(
                 MediaRecord(
                     mediaType: media,
@@ -1670,9 +1752,23 @@ enum DesktopSnapshotBridge {
                     year: parseYear(intro),
                     isLocalEdited: edited,
                     deletedAt: deletedAt,
-                    deleteSource: deletedAt == nil ? nil : (deletedBy == "sync" ? .sync : .user)
+                    deleteSource: deletedAt == nil ? nil : (deletedBy == "sync" ? .sync : .user),
+                    summary: summary
                 )
             )
+        }
+        return result
+    }
+
+    private static func readCommunityRatings(_ db: OpaquePointer, media: MediaType) throws -> [String: Double] {
+        let table = media == .book ? "book_meta" : "movie_meta"
+        guard hasTable(db, table), hasColumn(db, table, "community_rating") else { return [:] }
+        let stmt = try prepare(db, "SELECT subject_id, community_rating FROM \(table) WHERE community_rating > 0")
+        defer { sqlite3_finalize(stmt) }
+        var result: [String: Double] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let value = sqlite3_column_double(stmt, 1)
+            if value > 0 { result[text(stmt, 0)] = value }
         }
         return result
     }
@@ -1811,7 +1907,9 @@ enum DesktopSnapshotBridge {
         let hasYear = hasColumn(db, "doulist_items", "year")
         let hasRelease = hasColumn(db, "doulist_items", "release_date")
         let hasCover = hasColumn(db, "doulist_items", "cover_url")
+        let hasSummary = hasColumn(db, "doulist_items", "summary")
         let extraColumns = [
+            (hasSummary, "summary"),
             (hasStatus, "status"),
             (hasDuration, "duration_minutes"),
             (hasPages, "pages"),
@@ -1842,6 +1940,8 @@ enum DesktopSnapshotBridge {
         }
 
         var extraIndex = 9
+        let summaryIndex: Int32? = hasSummary ? Int32(extraIndex) : nil
+        if hasSummary { extraIndex += 1 }
         let statusIndex: Int32? = hasStatus ? Int32(extraIndex) : nil
         if hasStatus { extraIndex += 1 }
         let durationIndex: Int32? = hasDuration ? Int32(extraIndex) : nil
@@ -1898,7 +1998,8 @@ enum DesktopSnapshotBridge {
                     rating: Int(sqlite3_column_int64(stmt, 5)),
                     comment: text(stmt, 6).isEmpty ? nil : text(stmt, 6),
                     intro: text(stmt, 7).isEmpty ? nil : text(stmt, 7),
-                    createdAt: parseDate(text(stmt, 8))
+                    createdAt: parseDate(text(stmt, 8)),
+                    summary: summaryIndex.map { text(stmt, $0) } ?? ""
                 )
             )
         }
@@ -1936,7 +2037,8 @@ enum DesktopSnapshotBridge {
     private static func readPlanItems(_ db: OpaquePointer, records: [String: MediaRecord]) throws -> [PlanItem] {
         let hasStatus = hasColumn(db, "plan_items", "status")
         let hasRelease = hasColumn(db, "plan_items", "release_date")
-        let extra = (hasStatus ? ", status" : "") + (hasRelease ? ", release_date" : "")
+        let hasSummary = hasColumn(db, "plan_items", "summary")
+        let extra = (hasSummary ? ", summary" : "") + (hasStatus ? ", status" : "") + (hasRelease ? ", release_date" : "")
         let stmt = try prepare(db, """
         SELECT folder_id, media_type, subject_id, title, position, source, source_id, note, deleted_at\(extra)
         FROM plan_items ORDER BY folder_id, position, id
@@ -1954,6 +2056,8 @@ enum DesktopSnapshotBridge {
             folderIDs[id] = stableUUID(prefix: "2", index: index)
         }
         var extraIndex = 9
+        let summaryIndex: Int32? = hasSummary ? Int32(extraIndex) : nil
+        if hasSummary { extraIndex += 1 }
         let statusIndex: Int32? = hasStatus ? Int32(extraIndex) : nil
         if hasStatus { extraIndex += 1 }
         let releaseIndex: Int32? = hasRelease ? Int32(extraIndex) : nil
@@ -1987,7 +2091,8 @@ enum DesktopSnapshotBridge {
                     deletedAt: parseDate(text(stmt, 8)),
                     source: text(stmt, 5).isEmpty ? nil : text(stmt, 5),
                     sourceID: text(stmt, 6).isEmpty ? nil : text(stmt, 6),
-                    note: text(stmt, 7)
+                    note: text(stmt, 7),
+                    summary: summaryIndex.map { text(stmt, $0) } ?? ""
                 )
             )
         }
@@ -2033,6 +2138,10 @@ enum DesktopSnapshotBridge {
 
     private static func bind(_ stmt: OpaquePointer, _ index: Int32, _ value: Int64) {
         sqlite3_bind_int64(stmt, index, value)
+    }
+
+    private static func bind(_ stmt: OpaquePointer, _ index: Int32, _ value: Double) {
+        sqlite3_bind_double(stmt, index, value)
     }
 
     private static func text(_ stmt: OpaquePointer, _ index: Int32) -> String {

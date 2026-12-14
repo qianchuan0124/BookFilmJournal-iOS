@@ -670,6 +670,7 @@ struct AppTabBar: View {
 // MARK: - Poster wall
 
 struct PosterWallGrid: View {
+    @Environment(Top250Store.self) private var top250
     let records: [MediaRecord]
     var onTap: (MediaRecord) -> Void
     var onAddToPlan: ((MediaRecord) -> Void)? = nil
@@ -690,9 +691,13 @@ struct PosterWallGrid: View {
             ForEach(rows) { row in
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(row.records) { record in
-                        PosterCardView(record: record, onTap: { onTap(record) })
-                            .equatable()
-                            .frame(maxWidth: .infinity)
+                        PosterCardView(
+                            record: record,
+                            isTop250: top250.isTop250(media: record.mediaType, subjectID: record.subjectID),
+                            onTap: { onTap(record) }
+                        )
+                        .equatable()
+                        .frame(maxWidth: .infinity)
                             .contextMenu {
                                 if let onAddToPlan {
                                     Button {

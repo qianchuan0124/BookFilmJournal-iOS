@@ -408,6 +408,7 @@ struct CoverArtwork: View {
     let art: PosterArt
     var urlString: String?
     var localKey: String?
+    var thumbnailMaxPixelSize: CGFloat = 540
     #if canImport(UIKit)
     @State private var remoteImage: UIImage?
     #endif
@@ -425,16 +426,39 @@ struct CoverArtwork: View {
         return value
     }
 
+    private var localCacheKey: String? {
+        guard let localKey else { return nil }
+        return thumbnailMaxPixelSize == 540
+            ? "local:\(localKey)"
+            : "local:\(Int(thumbnailMaxPixelSize)):\(localKey)"
+    }
+
+    private var syncCacheKey: String? {
+        if let localKey {
+            if let localCacheKey, CoverImageCache.cached(localCacheKey) != nil {
+                return localCacheKey
+            }
+            return "local:\(localKey)"
+        }
+        return resolvedURL
+    }
+
     var body: some View {
-        GeometryReader { proxy in
-            Group {
+        let cachedImage: UIImage? = {
+            #if canImport(UIKit)
+            if let remoteImage { return remoteImage }
+            if let syncCacheKey { return CoverImageCache.cached(syncCacheKey) }
+            #endif
+            return nil
+        }()
+
+        Color.clear
+            .overlay {
                 #if canImport(UIKit)
-                if let remoteImage {
-                    Image(uiImage: remoteImage)
+                if let cachedImage {
+                    Image(uiImage: cachedImage)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .clipped()
                 } else {
                     PosterArtwork(art: art)
                 }
@@ -442,41 +466,37 @@ struct CoverArtwork: View {
                 PosterArtwork(art: art)
                 #endif
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
-        }
-        .task(id: loadToken) {
-            guard isEnabled else { return }
-            #if canImport(UIKit)
-            if let localKey {
-                let cacheKey = "local:\(localKey)"
-                if let cached = CoverImageCache.cached(cacheKey) {
-                    remoteImage = cached
+            .task(id: loadToken) {
+                guard isEnabled else { return }
+                #if canImport(UIKit)
+                if let localKey, let cacheKey = localCacheKey {
+                    if CoverImageCache.cached(cacheKey) != nil || CoverImageCache.cached("local:\(localKey)") != nil {
+                        return
+                    }
+                    let maxPixelSize = thumbnailMaxPixelSize
+                    let local = await Task.detached(priority: .utility) {
+                        CoverStore.cachedThumbnail(for: localKey, maxPixelSize: maxPixelSize)
+                    }.value
+                    guard !Task.isCancelled else { return }
+                    if let local {
+                        CoverImageCache.put(local, for: cacheKey)
+                        remoteImage = local
+                    } else {
+                        remoteImage = nil
+                    }
                     return
                 }
-                let local = await Task.detached(priority: .utility) {
-                    CoverStore.cachedImage(for: localKey)
-                }.value
-                guard !Task.isCancelled else { return }
-                if let local {
-                    CoverImageCache.put(local, for: cacheKey)
-                    remoteImage = local
-                } else {
+                guard let resolvedURL else {
                     remoteImage = nil
+                    return
                 }
-                return
+                if CoverImageCache.cached(resolvedURL) != nil {
+                    return
+                }
+                remoteImage = await CoverImageCache.load(resolvedURL)
+                #endif
             }
-            guard let resolvedURL else {
-                remoteImage = nil
-                return
-            }
-            if let cached = CoverImageCache.cached(resolvedURL) {
-                remoteImage = cached
-                return
-            }
-            remoteImage = await CoverImageCache.load(resolvedURL)
-            #endif
-        }
     }
 }
 
@@ -492,17 +512,27 @@ private enum CoverImageCache {
     }()
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 160
-        cache.totalCostLimit = 80 * 1024 * 1024
+        cache.countLimit = 400
+        cache.totalCostLimit = 60 * 1024 * 1024
         return cache
     }()
+
+    nonisolated static func thumbnail(from image: UIImage) -> UIImage {
+        let maxSize = CGSize(width: 360, height: 540)
+        guard image.size.width > maxSize.width || image.size.height > maxSize.height else {
+            return image
+        }
+        return image.preparingThumbnail(of: maxSize) ?? image
+    }
 
     static func cached(_ key: String) -> UIImage? {
         cache.object(forKey: key as NSString)
     }
 
     static func put(_ image: UIImage, for key: String) {
-        cache.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height * 4))
+        let scale = image.scale
+        let cost = Int(image.size.width * scale * image.size.height * scale * 4)
+        cache.setObject(image, forKey: key as NSString, cost: max(1, cost))
     }
 
     static func load(_ value: String) async -> UIImage? {
@@ -520,10 +550,10 @@ private enum CoverImageCache {
                 let (data, response) = try await session.data(for: request)
                 guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { continue }
                 let image = await Task.detached(priority: .utility) {
-                    UIImage(data: data)
+                    UIImage(data: data).map { thumbnail(from: $0) }
                 }.value
                 guard let image else { continue }
-                cache.setObject(image, forKey: value as NSString, cost: data.count)
+                put(image, for: value)
                 return image
             } catch {
                 continue
@@ -625,6 +655,14 @@ struct PosterCover: View {
                             .padding(.vertical, 1)
                             .background(Theme.goldBright)
                             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    } else if record.isWish && record.communityRating > 0 {
+                        Text(record.communityRatingText)
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(Theme.goldBright)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(.black.opacity(0.62))
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                     }
                 }
                 Spacer()
@@ -649,20 +687,27 @@ struct PosterCover: View {
 
 struct PosterCardView: View, Equatable {
     let record: MediaRecord
+    var isTop250: Bool = false
     var onTap: () -> Void
 
     static func == (lhs: PosterCardView, rhs: PosterCardView) -> Bool {
-        lhs.record == rhs.record
+        lhs.record == rhs.record && lhs.isTop250 == rhs.isTop250
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Button(action: onTap) {
-                PosterCover(record: record)
+                ZStack(alignment: .topLeading) {
+                    PosterCover(record: record)
+                    if isTop250 {
+                        Top250Badge()
+                            .padding(6)
+                    }
+                }
             }
             .buttonStyle(.plain)
 
-            Text(record.title)
+            Text(record.displayTitle)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .multilineTextAlignment(.leading)

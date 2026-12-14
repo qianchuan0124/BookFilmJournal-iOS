@@ -590,18 +590,18 @@
 <div class="panel" id="p5">
   <h2>测试概览</h2>
   <div class="stat-row">
-    <div class="stat"><b>21</b><span>总自动化用例</span></div>
-    <div class="stat"><b>20</b><span>XCTest 单元</span></div>
+    <div class="stat"><b>33</b><span>总自动化用例</span></div>
+    <div class="stat"><b>32</b><span>XCTest 单元</span></div>
     <div class="stat"><b>1</b><span>XCUITest UI</span></div>
-    <div class="stat"><b>21/21</b><span>全部通过</span></div>
+    <div class="stat"><b>33/33</b><span>全部通过</span></div>
     <div class="stat"><b>0</b><span>失败用例</span></div>
     <div class="stat"><b>7</b><span>测试功能分组</span></div>
   </div>
-  <p class="muted small">最近验证：2026-12-13 · <code>./Scripts/run_tests.sh</code> · 20 个 XCTest + 1 个 XCUITest，5 个测试文件 / 5 个测试类覆盖 7 个功能模块。</p>
+  <p class="muted small">最近验证：2026-12-14 · <code>./Scripts/run_tests.sh</code> · 32 个 XCTest + 1 个 XCUITest，5 个测试文件 / 5 个测试类覆盖 7 个功能模块。</p>
 
   <h2>测试入口</h2>
   <div class="card">
-    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 21/21</span></p>
+    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 33/33</span></p>
     <pre>./Scripts/run_tests.sh
 # 指定模拟器
 SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_tests.sh</pre>
@@ -616,18 +616,18 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
   </div>
 
   <div class="recent-tests card">
-    <div class="recent-head"><b>最近加入的单测</b><span>最近 3 项 · 2026-12-13</span></div>
+    <div class="recent-head"><b>最近加入的单测</b><span>最近 3 项 · 2026-12-14</span></div>
     <div class="recent-grid">
-      <a class="recent-item" href="#test-book-notes-screen" onclick="jumpToTest('test-book-notes-screen'); return false;" title="testBookNotesScreenStatesAndCollapse - 搜索空态与分组折叠"><span class="recent-name">testBookNotesScreenStatesAndCollapse</span><span class="recent-purpose">- 搜索空态与分组折叠</span></a>
-      <a class="recent-item" href="#test-book-notes-dates" onclick="jumpToTest('test-book-notes-dates'); return false;" title="testMergeSortsMixedDateFormats - 混合时间格式排序"><span class="recent-name">testMergeSortsMixedDateFormats</span><span class="recent-purpose">- 混合时间格式排序</span></a>
-      <a class="recent-item" href="#test-book-notes-match" onclick="jumpToTest('test-book-notes-match'); return false;" title="testExpandedNoteTitleMatchesShortBookTitle - 短书名匹配完整笔记书名"><span class="recent-name">testExpandedNoteTitleMatchesShortBookTitle</span><span class="recent-purpose">- 短书名匹配完整笔记书名</span></a>
+      <a class="recent-item" href="#test-apply-metadata" onclick="jumpToTest('test-apply-metadata'); return false;" title="testApplyMetadataFillsMissingSummaryAndRating - 简介评分只补空值"><span class="recent-name">testApplyMetadataFillsMissingSummaryAndRating</span><span class="recent-purpose">- 简介评分只补空值</span></a>
+      <a class="recent-item" href="#test-record-display-metadata" onclick="jumpToTest('test-record-display-metadata'); return false;" title="testRecordDisplayTitleAndCommunityRating - 标题与豆瓣评分展示"><span class="recent-name">testRecordDisplayTitleAndCommunityRating</span><span class="recent-purpose">- 标题与豆瓣评分展示</span></a>
+      <a class="recent-item" href="#test-legacy-record-decode" onclick="jumpToTest('test-legacy-record-decode'); return false;" title="testLegacyRecordWithoutMetadataFieldsDecodes - 旧 JSON 兼容解码"><span class="recent-name">testLegacyRecordWithoutMetadataFieldsDecodes</span><span class="recent-purpose">- 旧 JSON 兼容解码</span></a>
     </div>
   </div>
 
   <h2>用例明细</h2>
   <p class="sub">按功能模块分组 · 20 XCTest + 1 XCUITest · 加入时间 2026-12-11 / 2026-12-13</p>
   <div class="tbl-grid">
-    <div class="group-h"><span class="dot-badge" style="background:#f85149"></span><span>记录去重与同步残留</span><span class="group-count">8 项</span></div>
+    <div class="group-h"><span class="dot-badge" style="background:#f85149"></span><span>记录去重与同步残留</span><span class="group-count">12 项</span></div>
     <div class="group-desc">豆瓣想看变成已读、同步删除和隐藏影子产生的过渡记录；保证记录页不重复、回收站不残留旧副本，同时保护手动删除。</div>
 
     <div class="rel-card issue-card" id="test-replace-cloud-restore">
@@ -743,6 +743,34 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="test-time">加入 2026-12-11</span>
     </div>
 
+    <div class="rel-card issue-card" id="test-record-display-metadata">
+      <div class="rel-title">记录标题与豆瓣评分</div>
+      <div class="rel-body">中文标题只保留斜杠前中文；豆瓣评分按一位小数展示，0 分不显示。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testRecordDisplayTitleAndCommunityRating</code></p><p><b>断言</b>：displayTitle 与 communityRatingText 正确。</p></div>
+      <span class="status auto">XCTest · 记录展示</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-apply-metadata-full-copy">
+      <div class="rel-title">截断简介可升级</div>
+      <div class="rel-body">已保存的半句简介在拿到完整简介后替换，完整简介不被短文案覆盖。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testApplyMetadataReplacesTruncatedSummaryWithFullCopy</code></p><p><b>断言</b>：完整文案替换截断值。</p></div>
+      <span class="status auto">XCTest · 元数据补全</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-apply-metadata">
+      <div class="rel-title">简介/评分只补空值</div>
+      <div class="rel-body">批量补全同时更新记录、豆列和计划，不覆盖已有简介和评分。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testApplyMetadataFillsMissingSummaryAndRating</code></p><p><b>断言</b>：三类对象被填充，二次写入不覆盖。</p></div>
+      <span class="status auto">XCTest · 元数据补全</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-legacy-record-decode">
+      <div class="rel-title">旧 JSON 兼容解码</div>
+      <div class="rel-body">旧 library.json 缺少 summary/communityRating 时仍能加载，不丢历史记录。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testLegacyRecordWithoutMetadataFieldsDecodes</code></p><p><b>断言</b>：缺失字段回退为空串和 0。</p></div>
+      <span class="status auto">XCTest · 兼容解码</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
     <div class="group-h"><span class="dot-badge" style="background:#e3b341"></span><span>Excel 导入一致性</span><span class="group-count">1 项</span></div>
     <div class="group-desc">导入豆列/计划后补齐隐藏影子，并走同一套去重与计划统计回写。</div>
 
@@ -812,7 +840,7 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="test-time">加入 2026-12-11</span>
     </div>
 
-    <div class="group-h"><span class="dot-badge" style="background:#d2a8ff"></span><span>报告渲染与分享</span><span class="group-count">2 项</span></div>
+    <div class="group-h"><span class="dot-badge" style="background:#d2a8ff"></span><span>报告渲染与分享</span><span class="group-count">8 项</span></div>
     <div class="group-desc">用固定记录和报告 Query 验证 ImageRenderer 产物、PNG 落盘和分享 payload 的文件 URL。</div>
 
     <div class="rel-card issue-card" id="test-report-render-save">
@@ -843,6 +871,48 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="test-time">加入 2026-12-11</span>
     </div>
 
+    <div class="rel-card issue-card" id="test-poster-small">
+      <div class="rel-title">海报墙小网格回退</div>
+      <div class="rel-body">小尺寸海报墙使用基础网格布局，避免卡片重叠。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testPosterWallSmallGridFallback</code></p></div>
+      <span class="status auto">XCTest · 海报布局</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-poster-medium">
+      <div class="rel-title">海报墙中等尺寸 Hero</div>
+      <div class="rel-body">中等尺寸采用居中 2×2 Hero 布局。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testPosterWallMediumUsesCenteredHero2x2</code></p></div>
+      <span class="status auto">XCTest · 海报布局</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-poster-large">
+      <div class="rel-title">海报墙大尺寸前五展开</div>
+      <div class="rel-body">大尺寸海报墙突出前五名，并分散重复封面。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testPosterWallLargePlacesTopFiveAndSpreadsDuplicates</code></p></div>
+      <span class="status auto">XCTest · 海报布局</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-rank-score">
+      <div class="rel-title">榜单评分权重与短评上限</div>
+      <div class="rel-body">评分优先参与排序，短评按 2000 字截断。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testRankScorePrioritizesRatingAndCapsCommentAt2000</code></p></div>
+      <span class="status auto">XCTest · 榜单排序</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-report-filename">
+      <div class="rel-title">报告文件名区分主题和范围</div>
+      <div class="rel-body">自定义范围与深浅主题生成不同文件名。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testReportFileNameDistinguishesThemeAndCustomRange</code></p></div>
+      <span class="status auto">XCTest · 报告命名</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-tile-image">
+      <div class="rel-title">海报瓦片图片比例</div>
+      <div class="rel-body">匹配封面按原比例渲染，不匹配时使用占位裁切。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testPosterTileImageRendererHandlesMatchingAndMismatchedAspects</code></p></div>
+      <span class="status auto">XCTest · 海报渲染</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
     <div class="group-h"><span class="dot-badge" style="background:#f0883e"></span><span>UI 自动化</span><span class="group-count">1 项</span></div>
     <div class="group-desc">在模拟器中启动带固定计划夹具的 App，真实执行长按拖拽并校验卡片位置。</div>
 
@@ -860,7 +930,7 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="test-time">加入 2026-12-11</span>
     </div>
 
-    <div class="group-h"><span class="dot-badge" style="background:#9d7ed8"></span><span>读书笔记同步</span><span class="group-count">6 项</span></div>
+    <div class="group-h"><span class="dot-badge" style="background:#9d7ed8"></span><span>读书笔记同步</span><span class="group-count">8 项</span></div>
     <div class="group-desc">读取桌面端 notes/book_notes_*.json，只做只读合并展示；不写回云端，不把笔记塞进 SQLite 快照。</div>
 
     <div class="rel-card issue-card" id="test-book-notes-merge">
@@ -945,6 +1015,20 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       </div>
       <span class="status auto">XCTest · 视图状态</span>
       <span class="test-time">加入 2026-12-13</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-notes-has">
+      <div class="rel-title">书名笔记存在性</div>
+      <div class="rel-body">短书名和完整书名共享匹配规则，避免漏判已有笔记。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testHasNotesMatchesUniqueNoteTitles</code></p><p><b>断言</b>：「证券分析」能命中《证券分析》完整标题。</p></div>
+      <span class="status auto">XCTest · 笔记匹配</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-notes-merge-parsed-date">
+      <div class="rel-title">同 ID 更新时间与去重集合</div>
+      <div class="rel-body">同一 source_id 用解析后的日期判断新旧，并同步维护完全重复内容的去重集合。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testMergeUsesParsedDateForSameSourceIDAndUpdatesExactSet</code></p><p><b>断言</b>：更新版本胜出，旧重复副本不复活。</p></div>
+      <span class="status auto">XCTest · 笔记合并</span><span class="test-time">加入 2026-12-14</span>
     </div>
 
   <h2>覆盖矩阵</h2>

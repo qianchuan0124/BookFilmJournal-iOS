@@ -11,6 +11,8 @@ struct DataTransferView: View {
     @State private var showImport = false
     @State private var importSummary = ""
     @State private var importFailures: [String] = []
+    @State private var isBackfilling = false
+    @State private var backfillStatus = ""
     @State private var toast: String?
 
     var body: some View {
@@ -23,6 +25,7 @@ struct DataTransferView: View {
             .padding(.horizontal, 0)
         } content: {
             VStack(spacing: 14) {
+                backfillCard
                 exportCard
                 importCard
 
@@ -66,6 +69,50 @@ struct DataTransferView: View {
             case .failure(let error):
                 importSummary = L10n.Data.importFailed
                 importFailures = [error.localizedDescription]
+            }
+        }
+    }
+
+    private var backfillCard: some View {
+        dataCard(
+            icon: "sparkles",
+            color: Color(hex: 0x9D7ED8),
+            title: L10n.Data.backfillTitle,
+            desc: L10n.Data.backfillDesc
+        ) {
+            Button {
+                guard !isBackfilling else { return }
+                Task {
+                    isBackfilling = true
+                    backfillStatus = ""
+                    let result = await MetadataBackfillService.run(store: store)
+                    isBackfilling = false
+                    if result.total == 0 {
+                        backfillStatus = L10n.Data.backfillEmpty
+                    } else {
+                        backfillStatus = L10n.Data.backfillResult(
+                            String(result.summaries), String(result.ratings), String(result.failed)
+                        )
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if isBackfilling {
+                        ProgressView()
+                            .tint(Color(hex: 0x241804))
+                    } else {
+                        Image(systemName: "wand.and.stars")
+                    }
+                    Text(isBackfilling ? L10n.Data.backfillRunning : L10n.Data.backfillAction)
+                }
+            }
+            .buttonStyle(GoldButtonStyle(height: 44, radius: 12, font: .system(size: 15, weight: .semibold)))
+            .disabled(isBackfilling)
+
+            if !backfillStatus.isEmpty {
+                Text(backfillStatus)
+                    .font(.appCaption)
+                    .foregroundStyle(Theme.text3)
             }
         }
     }

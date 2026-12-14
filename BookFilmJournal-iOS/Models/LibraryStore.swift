@@ -355,7 +355,28 @@ final class LibraryStore {
     }
 
     func record(subjectID: String, mediaType: MediaType) -> MediaRecord? {
-        records.first { !$0.isDeleted && $0.subjectID == subjectID && $0.mediaType == mediaType }
+        let matches = records.filter {
+            !$0.isDeleted && $0.subjectID == subjectID && $0.mediaType == mediaType
+        }
+        return matches.first(where: { $0.status == .done && $0.isHidden != true })
+            ?? matches.first(where: { $0.status == .done })
+            ?? matches.first(where: { $0.isHidden != true })
+            ?? matches.first
+    }
+
+    func doneRecord(mediaType: MediaType, subjectID: String, title: String? = nil) -> MediaRecord? {
+        if let direct = records.first(where: {
+            !$0.isDeleted && $0.mediaType == mediaType && $0.status == .done && $0.subjectID == subjectID
+        }) {
+            return direct
+        }
+        guard mediaType == .book, let title else { return nil }
+        let normalized = normalizedBookTitle(title)
+        guard !normalized.isEmpty else { return nil }
+        return records.first {
+            !$0.isDeleted && $0.mediaType == .book && $0.status == .done
+                && normalizedBookTitle($0.title) == normalized
+        }
     }
 
     func record(id: UUID) -> MediaRecord? {
@@ -483,6 +504,50 @@ final class LibraryStore {
         syncDoulistReadStatesFromRecords()
         syncPlanItemsFromSources()
         save()
+    }
+
+    @discardableResult
+    func applyMetadata(mediaType: MediaType, subjectID: String, summary: String?, communityRating: Double?) -> Int {
+        var changed = 0
+        if let summary, !summary.isEmpty {
+            for index in records.indices where records[index].mediaType == mediaType
+                && records[index].subjectID == subjectID
+                && SummaryQuality.shouldReplace(records[index].summary, with: summary) {
+                records[index].summary = summary
+                changed += 1
+            }
+            for index in doulistItems.indices where doulistItems[index].mediaType == mediaType
+                && doulistItems[index].subjectID == subjectID
+                && SummaryQuality.shouldReplace(doulistItems[index].summary, with: summary) {
+                doulistItems[index].summary = summary
+                changed += 1
+            }
+            for index in planItems.indices where planItems[index].mediaType == mediaType
+                && planItems[index].subjectID == subjectID
+                && SummaryQuality.shouldReplace(planItems[index].summary, with: summary) {
+                planItems[index].summary = summary
+                changed += 1
+            }
+        }
+        if let communityRating, communityRating > 0 {
+            for index in records.indices where records[index].mediaType == mediaType
+                && records[index].subjectID == subjectID && records[index].communityRating == 0 {
+                records[index].communityRating = communityRating
+                changed += 1
+            }
+            for index in doulistItems.indices where doulistItems[index].mediaType == mediaType
+                && doulistItems[index].subjectID == subjectID && doulistItems[index].communityRating == 0 {
+                doulistItems[index].communityRating = communityRating
+                changed += 1
+            }
+            for index in planItems.indices where planItems[index].mediaType == mediaType
+                && planItems[index].subjectID == subjectID && planItems[index].communityRating == 0 {
+                planItems[index].communityRating = communityRating
+                changed += 1
+            }
+        }
+        if changed > 0 { save() }
+        return changed
     }
 
     func updateRecord(_ record: MediaRecord) {
@@ -642,6 +707,12 @@ final class LibraryStore {
                     doulistItems[index].wordCountUpdatedAt = nowStamp ?? Date()
                 }
             }
+            if doulistItems[index].summary.isEmpty, !record.summary.isEmpty {
+                doulistItems[index].summary = record.summary
+            }
+            if doulistItems[index].communityRating == 0, record.communityRating > 0 {
+                doulistItems[index].communityRating = record.communityRating
+            }
             if let release = record.releaseDate { doulistItems[index].releaseDate = release }
             if let year = record.year { doulistItems[index].year = year }
             if let cover = record.coverURL, doulistItems[index].coverURL == nil { doulistItems[index].coverURL = cover }
@@ -773,6 +844,16 @@ final class LibraryStore {
             }
             if planItems[index].releaseDate == nil, let release = doulist?.releaseDate ?? record?.releaseDate {
                 planItems[index].releaseDate = release
+                changed = true
+            }
+            if planItems[index].summary.isEmpty, let summary = doulist?.summary ?? record?.summary, !summary.isEmpty {
+                planItems[index].summary = summary
+                changed = true
+            }
+            if planItems[index].communityRating == 0,
+               let rating = doulist?.communityRating ?? record?.communityRating,
+               rating > 0 {
+                planItems[index].communityRating = rating
                 changed = true
             }
         }

@@ -251,7 +251,9 @@ struct RecordEditorView: View {
             isLocalEdited: true,
             deletedAt: nil,
             deleteSource: nil,
-            isHidden: record?.isHidden
+            isHidden: record?.isHidden,
+            summary: record?.summary ?? "",
+            communityRating: record?.communityRating ?? 0
         )
     }
 
