@@ -854,6 +854,8 @@
 "notes_kindNote" = "笔记";
 "notes_kindBookmark" = "书签";
 "cloud_snapshot_notes_summary" = "笔记 %@";
+"cloud_snapshot_intro_summary" = "简介 %@";
+"cloud_local_detail_counts" = "电影 %@ · 书籍 %@ · 豆列条目 %@ · 计划条目 %@";
 "notes_snapshotOnlyTitle" = "快照里有笔记，但还没有同步文件";
 "notes_snapshotOnlyDetail" = "桌面快照显示 %@ 条笔记；桌面端生成或恢复快照时会自动写入 notes JSON，请确认桌面端已升级并重新同步。";
 "notes_bookEmptyTitle" = "这本书还没有读书笔记";

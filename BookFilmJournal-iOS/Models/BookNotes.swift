@@ -197,6 +197,10 @@ enum BookNotesService {
         }.value
     }
 
+    nonisolated static func loadCount(in snapshots: URL) -> Int {
+        (try? loadFiles(in: snapshots, unknownTitle: "").notes.count) ?? 0
+    }
+
     nonisolated private static func loadFiles(in snapshots: URL, unknownTitle: String) throws -> BookNotesLoadResult {
         let directory = snapshots.appendingPathComponent(directoryName, isDirectory: true)
         let snapshotNoteCount = snapshotNoteCount(in: snapshots)

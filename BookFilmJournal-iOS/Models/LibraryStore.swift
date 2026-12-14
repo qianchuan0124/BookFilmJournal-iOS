@@ -298,10 +298,80 @@ final class LibraryStore {
             changed = true
         }
 
-        if changed {
-            markRecordsChanged()
+        let metadataUpdated = reconcileSubjectMetadata()
+        if changed || metadataUpdated {
+            if changed { markRecordsChanged() }
             save()
         }
+        return changed || metadataUpdated
+    }
+
+    private func reconcileSubjectMetadata() -> Bool {
+        var bestSummary: [String: String] = [:]
+        var bestRating: [String: Double] = [:]
+
+        func consider(_ media: MediaType, _ subjectID: String, summary: String, rating: Double) {
+            guard !subjectID.isEmpty else { return }
+            let id = key(media, subjectID)
+            if !summary.isEmpty {
+                let current = bestSummary[id] ?? ""
+                if SummaryQuality.shouldReplace(current, with: summary) {
+                    bestSummary[id] = summary
+                }
+            }
+            if rating > 0, (bestRating[id] ?? 0) < rating {
+                bestRating[id] = rating
+            }
+        }
+
+        for record in records where !record.isDeleted {
+            consider(record.mediaType, record.subjectID, summary: record.summary, rating: record.communityRating)
+        }
+        for item in doulistItems {
+            consider(item.mediaType, item.subjectID, summary: item.summary, rating: item.communityRating)
+        }
+        for item in planItems where item.deletedAt == nil {
+            consider(item.mediaType, item.subjectID, summary: item.summary, rating: item.communityRating)
+        }
+
+        var changed = false
+        var recordsUpdated = false
+        for index in records.indices where !records[index].isDeleted {
+            let id = key(records[index].mediaType, records[index].subjectID)
+            if let summary = bestSummary[id], SummaryQuality.shouldReplace(records[index].summary, with: summary) {
+                records[index].summary = summary
+                changed = true
+                recordsUpdated = true
+            }
+            if records[index].communityRating == 0, let rating = bestRating[id], rating > 0 {
+                records[index].communityRating = rating
+                changed = true
+                recordsUpdated = true
+            }
+        }
+        for index in doulistItems.indices {
+            let id = key(doulistItems[index].mediaType, doulistItems[index].subjectID)
+            if let summary = bestSummary[id], SummaryQuality.shouldReplace(doulistItems[index].summary, with: summary) {
+                doulistItems[index].summary = summary
+                changed = true
+            }
+            if doulistItems[index].communityRating == 0, let rating = bestRating[id], rating > 0 {
+                doulistItems[index].communityRating = rating
+                changed = true
+            }
+        }
+        for index in planItems.indices where planItems[index].deletedAt == nil {
+            let id = key(planItems[index].mediaType, planItems[index].subjectID)
+            if let summary = bestSummary[id], SummaryQuality.shouldReplace(planItems[index].summary, with: summary) {
+                planItems[index].summary = summary
+                changed = true
+            }
+            if planItems[index].communityRating == 0, let rating = bestRating[id], rating > 0 {
+                planItems[index].communityRating = rating
+                changed = true
+            }
+        }
+        if recordsUpdated { markRecordsChanged() }
         return changed
     }
 

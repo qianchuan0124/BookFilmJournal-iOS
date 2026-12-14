@@ -405,4 +405,37 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(resolved?.status, .done)
         XCTAssertEqual(resolved?.rating, 5)
     }
+
+    func testReconcilePropagatesMetadataAcrossCollections() {
+        let listID = UUID()
+        let folderID = UUID()
+        let doulistItem = DoulistItem(
+            id: UUID(),
+            doulistID: listID,
+            mediaType: .movie,
+            title: "浪客剑心 最终章 人诛篇",
+            subjectID: "30167974",
+            isRead: false,
+            art: .bookCream
+        )
+        var planItem = PlanItem(
+            id: UUID(),
+            folderID: folderID,
+            mediaType: .movie,
+            title: "浪客剑心 最终章 人诛篇",
+            subjectID: "30167974",
+            isRead: false,
+            art: .bookCream,
+            statsText: "",
+            position: 0
+        )
+        planItem.summary = "完整电影简介。"
+        planItem.communityRating = 7.9
+        store.doulistItems = [doulistItem]
+        store.planItems = [planItem]
+
+        XCTAssertTrue(store.reconcileRecords())
+        XCTAssertEqual(store.doulistItems.first?.summary, "完整电影简介。")
+        XCTAssertEqual(store.doulistItems.first?.communityRating, 7.9)
+    }
 }

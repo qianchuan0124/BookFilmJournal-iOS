@@ -1504,6 +1504,10 @@ enum L10n {
         }
         /// 本机数据
         static let localData = L10nCore.string("cloud_localData")
+        /// 电影 %@ · 书籍 %@ · 豆列条目 %@ · 计划条目 %@
+        static func localDetailCounts(_ p1: Any, _ p2: Any, _ p3: Any, _ p4: Any) -> String {
+            L10nCore.string("cloud_local_detail_counts", String(describing: p1), String(describing: p2), String(describing: p3), String(describing: p4))
+        }
         /// 本机
         static let localDevice = L10nCore.string("cloud_local_device")
         /// 本机记录
@@ -1568,6 +1572,10 @@ enum L10n {
         static let selectFolderFirst = L10nCore.string("cloud_selectFolderFirst")
         /// 快照数据库完整性校验失败
         static let snapshotIntegrityFailed = L10nCore.string("cloud_snapshot_integrity_failed")
+        /// 简介 %@
+        static func snapshotIntroSummary(_ p1: Any) -> String {
+            L10nCore.string("cloud_snapshot_intro_summary", String(describing: p1))
+        }
         /// 忽略 %@ · 删除标记 %@
         static func snapshotMarkerSummary(_ p1: Any, _ p2: Any) -> String {
             L10nCore.string("cloud_snapshot_marker_summary", String(describing: p1), String(describing: p2))

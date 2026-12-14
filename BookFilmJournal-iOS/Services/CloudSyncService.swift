@@ -31,6 +31,7 @@ struct SyncCounts: Hashable {
     var ignoredSubjects = 0
     var purgedRecords = 0
     var bookAnnotations = 0
+    var summaries = 0
 
     init() {}
 
@@ -48,6 +49,7 @@ struct SyncCounts: Hashable {
         ignoredSubjects = values["ignored_subjects"] ?? 0
         purgedRecords = values["purged_records"] ?? 0
         bookAnnotations = values["book_annotations"] ?? 0
+        summaries = values["summaries"] ?? 0
     }
 
     var dictionary: [String: Int] {
@@ -64,15 +66,21 @@ struct SyncCounts: Hashable {
             "movie_meta": movieMeta,
             "ignored_subjects": ignoredSubjects,
             "purged_records": purgedRecords,
-            "book_annotations": bookAnnotations
+            "book_annotations": bookAnnotations,
+            "summaries": summaries
         ]
     }
 
     var summary: String {
+        summary(alwaysShowNotes: false)
+    }
+
+    func summary(alwaysShowNotes: Bool) -> String {
         var base = L10n.Cloud.snapshotSummary(String(describing: records), String(describing: doulists), String(describing: planFolders))
-        if bookAnnotations > 0 {
+        if alwaysShowNotes || bookAnnotations > 0 {
             base += " · \(L10n.Cloud.snapshotNotesSummary(String(describing: bookAnnotations)))"
         }
+        base += " · \(L10n.Cloud.snapshotIntroSummary(String(describing: summaries)))"
         guard ignoredSubjects > 0 || purgedRecords > 0 else { return base }
         return "\(base) · \(L10n.Cloud.snapshotMarkerSummary(String(describing: ignoredSubjects), String(describing: purgedRecords)))"
     }
@@ -427,6 +435,11 @@ enum CloudSyncService {
         return nil
     }
 
+    static func localBookNoteCount() -> Int {
+        guard let dir = try? snapshotsDirectory(create: false) else { return 0 }
+        return BookNotesService.loadCount(in: dir)
+    }
+
     static func listSnapshots() -> [SyncSnapshotInfo] {
         guard let root = resolveRoot() else { return [] }
         let manifest = loadManifest()
@@ -452,9 +465,15 @@ enum CloudSyncService {
             guard let parsed = parseName(name) else { continue }
             let url = entry.url
             let size = entry.isDownloaded ? ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) : 0
-            let counts: SyncCounts
+            var counts: SyncCounts
             if let manifest, manifest.snapshot == name {
                 counts = SyncCounts(manifest.counts)
+                if counts.summaries == 0, entry.isDownloaded, let dbCounts = readCounts(at: url) {
+                    counts.summaries = dbCounts.summaries
+                }
+                if counts.bookAnnotations == 0 {
+                    counts.bookAnnotations = BookNotesService.loadCount(in: url.deletingLastPathComponent())
+                }
             } else {
                 counts = entry.isDownloaded ? (readCounts(at: url) ?? SyncCounts()) : SyncCounts()
             }
@@ -591,7 +610,15 @@ enum CloudSyncService {
             throw CloudSyncError.writeFailed(L10n.Cloud.saveSnapshotFailed(error.localizedDescription))
         }
 
-        let counts = DesktopSnapshotBridge.counts(at: finalURL) ?? SyncCounts()
+        var counts = DesktopSnapshotBridge.counts(at: finalURL) ?? SyncCounts()
+        if counts.bookAnnotations == 0 {
+            let noteCount = BookNotesService.loadCount(in: directory)
+            if noteCount > 0 {
+                counts.bookAnnotations = noteCount
+            } else if let existingNotes = loadManifest()?.counts["book_annotations"], existingNotes > 0 {
+                counts.bookAnnotations = existingNotes
+            }
+        }
         let manifest = Manifest(
             snapshot: name,
             createdAt: manifestDateFormatter.string(from: Date()),
@@ -1619,6 +1646,8 @@ enum DesktopSnapshotBridge {
         counts.movieMeta = scalar(db, "SELECT COUNT(*) FROM movie_meta")
         counts.ignoredSubjects = scalar(db, "SELECT COUNT(*) FROM ignored_subjects")
         counts.purgedRecords = scalar(db, "SELECT COUNT(*) FROM purged_records")
+        counts.bookAnnotations = scalar(db, "SELECT COUNT(*) FROM book_annotations")
+        counts.summaries = scalar(db, "SELECT COUNT(*) FROM records WHERE COALESCE(deleted_at, '') = '' AND COALESCE(summary, '') != ''")
         return counts
     }
 

@@ -340,6 +340,20 @@ enum DoubanSyncService {
                     item.year = old.year ?? record?.year
                     item.releaseDate = item.releaseDate ?? old.releaseDate ?? record?.releaseDate
                     item.coverURL = item.coverURL ?? old.coverURL ?? record?.coverURL
+                    item.rating = item.rating ?? old.rating ?? record?.rating
+                    if (item.comment ?? "").isEmpty {
+                        item.comment = !(old.comment ?? "").isEmpty ? old.comment : record?.comment
+                    }
+                    if (item.intro ?? "").isEmpty {
+                        item.intro = !(old.intro ?? "").isEmpty ? old.intro : record?.intro
+                    }
+                    item.createdAt = item.createdAt ?? old.createdAt
+                    if item.summary.isEmpty {
+                        item.summary = !old.summary.isEmpty ? old.summary : (record?.summary ?? "")
+                    }
+                    if item.communityRating == 0 {
+                        item.communityRating = old.communityRating > 0 ? old.communityRating : (record?.communityRating ?? 0)
+                    }
                 } else if let record {
                     item.isRead = record.status == .done
                     item.durationMinutes = item.durationMinutes ?? record.durationMinutes
@@ -348,6 +362,19 @@ enum DoubanSyncService {
                     item.year = item.year ?? record.year
                     item.releaseDate = item.releaseDate ?? record.releaseDate
                     item.coverURL = item.coverURL ?? record.coverURL
+                    item.rating = item.rating ?? record.rating
+                    if (item.comment ?? "").isEmpty {
+                        item.comment = record.comment
+                    }
+                    if (item.intro ?? "").isEmpty {
+                        item.intro = record.intro
+                    }
+                    if item.summary.isEmpty {
+                        item.summary = record.summary
+                    }
+                    if item.communityRating == 0 {
+                        item.communityRating = record.communityRating
+                    }
                 } else {
                     item.isRead = false
                 }
@@ -516,7 +543,8 @@ enum DoubanSyncService {
                         pages: pages(from: intro),
                         year: year,
                         releaseDate: releaseDate(from: intro),
-                        coverURL: stringValue(value["cover_url"])
+                        coverURL: stringValue(value["cover_url"]),
+                        intro: intro.isEmpty ? nil : intro
                     )
                 )
             }

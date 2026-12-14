@@ -16,6 +16,7 @@ struct CloudSyncView: View {
     @State private var folderName = ""
     @State private var lastBackup = ""
     @State private var snapshots: [SyncSnapshotInfo] = []
+    @State private var localBookNoteCount = 0
     @State private var isWorking = false
     @State private var showPicker = false
     @State private var showSyncPicker = false
@@ -138,8 +139,7 @@ struct CloudSyncView: View {
         .sheet(isPresented: $showSyncPicker) {
             SyncSnapshotListView(
                 snapshots: snapshots,
-                localRecordCount: store.activeRecords().count,
-                localDoulistCount: store.activeDoulists.count,
+                localCounts: localCounts,
                 onBackup: {
                     backup()
                 },
@@ -258,10 +258,28 @@ struct CloudSyncView: View {
         }
     }
 
+    private var localCounts: SyncCounts {
+        let activeRecords = store.activeRecords()
+        var counts = SyncCounts()
+        counts.records = activeRecords.count
+        counts.movies = activeRecords.filter { $0.mediaType == .movie }.count
+        counts.books = activeRecords.filter { $0.mediaType == .book }.count
+        counts.doulists = store.activeDoulists.count
+        counts.doulistItems = store.doulistItems.count
+        counts.planFolders = store.activePlanFolders.count
+        counts.planItems = store.planItems.filter { $0.deletedAt == nil }.count
+        counts.bookAnnotations = localBookNoteCount
+        counts.summaries = activeRecords.filter { !$0.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+        counts.ignoredSubjects = store.ignoredSubjects.count
+        counts.purgedRecords = store.purgedRecords.count
+        return counts
+    }
+
     private func refresh() {
         folderName = CloudSyncService.hasFolder() ? CloudSyncService.folderDisplayName() : L10n.Cloud.notSelected
         lastBackup = CloudSyncService.lastBackupText()
         snapshots = CloudSyncService.listSnapshots()
+        localBookNoteCount = CloudSyncService.localBookNoteCount()
     }
 
     private func backup() {
@@ -300,8 +318,7 @@ struct CloudSyncView: View {
 
 private struct SyncSnapshotListView: View {
     let snapshots: [SyncSnapshotInfo]
-    let localRecordCount: Int
-    let localDoulistCount: Int
+    let localCounts: SyncCounts
     let onBackup: () -> Void
     let onSelect: (SyncSnapshotInfo) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -359,7 +376,7 @@ private struct SyncSnapshotListView: View {
                                     Text(snapshot.isDownloaded ? snapshot.counts.summary : L10n.Cloud.snapshotNotDownloaded)
                                         .font(.appCaption)
                                         .foregroundStyle(Theme.text3)
-                                        .lineLimit(2)
+                                        .lineLimit(3)
                                     Text("\(snapshot.device) · \(snapshot.sizeText)")
                                         .font(.system(size: 11))
                                         .foregroundStyle(Theme.text4)
@@ -399,14 +416,22 @@ private struct SyncSnapshotListView: View {
                     .frame(width: 32, height: 32)
                     .background(Theme.goldSoft)
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.Cloud.localData)
                         .font(.appBodySmall)
                         .fontWeight(.semibold)
                         .foregroundStyle(Theme.text)
-                    Text(L10n.Cloud.localCounts(String(describing: localRecordCount), String(describing: localDoulistCount)))
+                    Text(localCounts.summary(alwaysShowNotes: true))
                         .font(.appCaption)
                         .foregroundStyle(Theme.text3)
+                    Text(L10n.Cloud.localDetailCounts(
+                        String(describing: localCounts.movies),
+                        String(describing: localCounts.books),
+                        String(describing: localCounts.doulistItems),
+                        String(describing: localCounts.planItems)
+                    ))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.text4)
                 }
                 Spacer(minLength: 0)
             }

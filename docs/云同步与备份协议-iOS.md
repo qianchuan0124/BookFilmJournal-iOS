@@ -338,7 +338,9 @@ iOS 入口：**设置 → 读书笔记**，也可从读书记录、豆列书籍�
     "book_meta": 9,
     "movie_meta": 9,
     "ignored_subjects": 0,
-    "purged_records": 0
+    "purged_records": 0,
+    "book_annotations": 0,
+    "summaries": 0
   }
 }
 ```
@@ -347,7 +349,7 @@ iOS 入口：**设置 → 读书笔记**，也可从读书记录、豆列书籍�
 
 - `snapshot` 指向最近一次快照文件名；
 - `sha256` / `size` 只描述 `.db` 文件，不包含 sidecar；
-- `counts` 为数据库实际行数（包含软删除记录）；
+- `counts` 为数据库实际行数（包含软删除记录）；其中 `summaries` 为 `records` 表未删除且 `summary` 非空的记录数，`book_annotations` 在 iOS 写入 `latest.json` 时会统计同步目录 `notes/book_notes_*.json` 合并后的笔记总数（`.db` 快照本身不含 `book_annotations` 表，仅作展示用）；
 - `records_updated` 取本地记录日期最大值；
 - 写入使用临时文件 + 原子替换，避免同步过程中读到半写清单。
 
@@ -537,3 +539,4 @@ App 回到前台时检查，满足以下全部条件才恢复：
 - v1.6：适配桌面端自动 notes 同步（生成快照自动导出、恢复快照自动合并）；iOS 读书笔记入口覆盖记录/豆列/计划书籍详情，并在快照有笔记但 notes JSON 缺失时提示。
 - v1.7：兼容桌面 v0.1.2+ 的 `summary` / `community_rating` / `position`；iOS 读取记录、豆列、计划的简介和豆瓣评分，Top250 本机缓存。
 - v1.8：iOS SQLite 快照写入已知 `summary` / `community_rating`（sidecar 仍不写）；增加豆瓣补全的串行限流、风控重试、失败跳过名单与豆瓣同步后自动补全；App 启动不再自动批量补全。
+- v1.9：`latest.json.counts` 新增 `summaries`（未删除记录中非空简介条数）并在 iOS 生成备份时从 `notes/book_notes_*.json` 统计写入 `book_annotations`；同步版本选择页补充本机详细统计与笔记/简介数量展示。
