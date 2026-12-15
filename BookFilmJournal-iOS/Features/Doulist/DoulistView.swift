@@ -21,6 +21,7 @@ struct DoulistView: View {
     @State private var showSearch = false
     @State private var searchText = ""
     @State private var submittedKeyword = ""
+    @FocusState private var searchFocused: Bool
     @State private var toast: String?
 
     private var doulistPreviewItemsByID: [UUID: [DoulistItem]] {
@@ -69,6 +70,7 @@ struct DoulistView: View {
                             withAnimation(.easeOut(duration: 0.16)) {
                                 showSearch.toggle()
                                 if !showSearch {
+                                    searchFocused = false
                                     searchText = ""
                                     submittedKeyword = ""
                                 }
@@ -83,7 +85,7 @@ struct DoulistView: View {
                 }
                 if showSearch {
                     HStack(spacing: 8) {
-                        SearchField(placeholder: L10n.Doulist.searchPlaceholder, text: $searchText, onSubmit: submitSearch)
+                        SearchField(placeholder: L10n.Doulist.searchPlaceholder, text: $searchText, onSubmit: submitSearch, focus: $searchFocused)
                         Button(L10n.Common.search, action: submitSearch)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.goldDeep)
@@ -157,6 +159,17 @@ struct DoulistView: View {
             .contentMargins(.bottom, 82, for: .scrollContent)
         }
         .toast(message: $toast)
+        .onChange(of: showSearch) { _, visible in
+            guard visible else {
+                searchFocused = false
+                return
+            }
+            Task {
+                try? await Task.sleep(for: .milliseconds(180))
+                guard showSearch else { return }
+                searchFocused = true
+            }
+        }
         .onChange(of: media) { _, _ in
             searchText = ""
             submittedKeyword = ""

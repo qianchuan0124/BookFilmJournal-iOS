@@ -476,26 +476,37 @@ struct SearchField: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.text3)
-            TextField(placeholder, text: $text)
-                .font(.system(size: 15))
-                .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
-                .submitLabel(.search)
-                .onSubmit { onSubmit?() }
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Theme.text4)
+            Group {
+                if let focus {
+                    searchTextField.focused(focus)
+                } else {
+                    searchTextField
                 }
-                .buttonStyle(.plain)
             }
+            Button {
+                text = ""
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(Theme.text4)
+            }
+            .buttonStyle(.plain)
+            .opacity(text.isEmpty ? 0 : 1)
+            .disabled(text.isEmpty)
+            .accessibilityHidden(text.isEmpty)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .frame(height: 40)
         .background(Theme.subtle)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var searchTextField: some View {
+        TextField(placeholder, text: $text)
+            .font(.system(size: 15))
+            .textInputAutocapitalization(.never)
+            .disableAutocorrection(true)
+            .submitLabel(.search)
+            .onSubmit { onSubmit?() }
     }
 }
 

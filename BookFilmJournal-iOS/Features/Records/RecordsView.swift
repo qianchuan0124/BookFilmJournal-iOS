@@ -73,6 +73,7 @@ struct RecordsView: View {
                 DispatchQueue.main.async { locate(record) }
             }
             .presentationDetents([.large])
+            .ignoresSafeArea(.keyboard, edges: .bottom)
         }
         .sheet(isPresented: $showSync) {
             SyncSheet(media: media)

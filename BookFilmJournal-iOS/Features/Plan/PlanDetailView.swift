@@ -16,14 +16,14 @@ struct PlanDetailView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Top250Store.self) private var top250
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     let folderID: UUID
     @State private var filter: PlanItemFilter = .all
     @State private var showWishPicker = false
     @State private var showDoulistPicker = false
     @State private var showManage = false
-    @State private var showShare = false
-    @State private var shareItems: [Any] = []
+    @State private var exportPreview: PlanExportPreview?
     @State private var isExporting = false
     @State private var detailItem: PlanItem?
     @State private var detailRecord: MediaRecord?
@@ -163,8 +163,27 @@ struct PlanDetailView: View {
                 .presentationDetents([.medium])
             }
         }
-        .sheet(isPresented: $showShare) {
-            ActivityShareView(items: shareItems)
+        .fullScreenCover(item: $exportPreview) { preview in
+            PlanExportPreviewView(url: preview.url, dark: preview.dark)
+        }
+        .overlay {
+            if isExporting {
+                ZStack {
+                    Color.black.opacity(0.16)
+                        .ignoresSafeArea()
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .tint(Theme.gold)
+                        Text(L10n.Plan.exporting)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                }
+            }
         }
     }
 
@@ -185,13 +204,23 @@ struct PlanDetailView: View {
     private func exportPNG() {
         guard let folder, !isExporting else { return }
         isExporting = true
-        defer { isExporting = false }
-        guard let url = PlanExportService.makePNG(folder: folder, items: allItems) else {
-            toast = L10n.Plan.exportPNGFailed
-            return
+        let items = allItems
+        let dark = colorScheme == .dark
+        Task { @MainActor in
+            let url = await PlanExportService.makePNG(
+                folder: folder,
+                items: items,
+                dark: dark,
+                library: store,
+                top250: top250
+            )
+            isExporting = false
+            guard let url else {
+                toast = L10n.Plan.exportPNGFailed
+                return
+            }
+            exportPreview = PlanExportPreview(url: url, dark: dark)
         }
-        shareItems = [url]
-        showShare = true
     }
 
     private func actionItem(icon: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -342,6 +371,7 @@ struct PlanItemDetailSheet: View {
     @State private var wordsText: String
     @State private var durationText: String
     @State private var showNotes = false
+    @State private var showTop250 = false
 
     init(item: PlanItem) {
         self.item = item
@@ -363,7 +393,7 @@ struct PlanItemDetailSheet: View {
         let myRating = (item.isRead || matchedRecord != nil) ? (matchedRecord?.rating ?? 0) : 0
         let communityRating = item.communityRating > 0 ? item.communityRating : (matchedRecord?.communityRating ?? 0)
         let myComment = (item.isRead || matchedRecord != nil)
-            ? (matchedRecord?.comment ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            ? store.doneRecordComment(mediaType: item.mediaType, subjectID: item.subjectID, title: item.title)
             : ""
         let summaryText = (item.summary.isEmpty ? (matchedRecord?.summary ?? "") : item.summary)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -386,7 +416,13 @@ struct PlanItemDetailSheet: View {
                                 .foregroundStyle(Theme.text)
                                 .lineLimit(3)
                             if top250.isTop250(media: item.mediaType, subjectID: item.subjectID) {
-                                Top250Badge()
+                                Button {
+                                    showTop250 = true
+                                } label: {
+                                    Top250Badge()
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(L10n.Records.doubanTop250)
                             }
                         }
                         HStack(spacing: 5) {
@@ -461,9 +497,7 @@ struct PlanItemDetailSheet: View {
                             .foregroundStyle(Theme.text2)
                             .lineSpacing(4)
                     }
-                }
-
-                if !summaryText.isEmpty {
+                } else if !summaryText.isEmpty {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(L10n.Data.summary)
                             .font(.appBodySmall)
@@ -511,6 +545,10 @@ struct PlanItemDetailSheet: View {
         }
         .sheet(isPresented: $showNotes) {
             BookNotesView(bookTitle: item.title, closesSheet: true)
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showTop250) {
+            Top250ListView(media: item.mediaType, currentSubjectID: item.subjectID)
                 .presentationDetents([.large])
         }
     }

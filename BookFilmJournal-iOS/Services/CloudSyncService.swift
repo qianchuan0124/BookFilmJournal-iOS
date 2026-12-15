@@ -76,13 +76,19 @@ struct SyncCounts: Hashable {
     }
 
     func summary(alwaysShowNotes: Bool) -> String {
-        var base = L10n.Cloud.snapshotSummary(String(describing: records), String(describing: doulists), String(describing: planFolders))
+        var base = L10n.Cloud.snapshotSummary(
+            String(describing: movies),
+            String(describing: books),
+            String(describing: doulists),
+            String(describing: doulistItems),
+            String(describing: planFolders),
+            String(describing: planItems)
+        )
         if alwaysShowNotes || bookAnnotations > 0 {
             base += " · \(L10n.Cloud.snapshotNotesSummary(String(describing: bookAnnotations)))"
         }
         base += " · \(L10n.Cloud.snapshotIntroSummary(String(describing: summaries)))"
-        guard ignoredSubjects > 0 || purgedRecords > 0 else { return base }
-        return "\(base) · \(L10n.Cloud.snapshotMarkerSummary(String(describing: ignoredSubjects), String(describing: purgedRecords)))"
+        return base
     }
 }
 

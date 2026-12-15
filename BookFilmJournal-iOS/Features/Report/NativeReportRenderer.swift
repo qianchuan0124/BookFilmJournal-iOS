@@ -470,24 +470,33 @@ private struct NativeReportView: View {
                             .overlay(RoundedRectangle(cornerRadius: 5).stroke(p.gold.opacity(0.45), lineWidth: 1))
                         Spacer()
                     }
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: 14) {
                         cover(featured, width: 112, height: 168, radius: 8)
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(featured.title)
-                                .font(.system(size: 20, weight: .semibold, design: query.darkTheme ? .default : .serif))
+                                .font(.system(size: 19, weight: .semibold, design: query.darkTheme ? .default : .serif))
                                 .foregroundStyle(p.text)
                                 .lineLimit(2)
-                            metaLine(featured)
-                            if !featured.comment.isEmpty {
-                                Text(featured.comment)
+                            Spacer(minLength: 0)
+                            let bodyText = featuredBodyText(featured)
+                            if !bodyText.isEmpty {
+                                Text(bodyText)
                                     .font(.system(size: 12))
                                     .foregroundStyle(p.muted)
-                                    .lineSpacing(4)
-                                    .lineLimit(4)
+                                    .lineSpacing(3)
+                                    .lineLimit(featuredCommentLineLimit(featured.title))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Rectangle()
+                                    .fill(p.line)
+                                    .frame(height: 1)
+                                metaLine(featured)
+                            }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 168, maxHeight: 168, alignment: .topLeading)
+                        .clipped()
                     }
                 }
                 .padding(14)
@@ -520,10 +529,17 @@ private struct NativeReportView: View {
                                     .font(.system(size: 12.5, weight: .semibold))
                                     .foregroundStyle(p.text)
                                     .lineLimit(1)
-                                Text("\(DateFormatter.recordDate.string(from: record.effectiveDate)) · \(record.statsText) · \(stars(record.rating))")
-                                    .font(.system(size: 9.5))
-                                    .foregroundStyle(p.muted)
-                                    .lineLimit(1)
+                                HStack(spacing: 5) {
+                                    Text("\(DateFormatter.recordDate.string(from: record.effectiveDate)) · \(record.statsText)")
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(p.muted)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text(stars(record.rating))
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(record.rating > 0 ? p.gold : p.dim)
+                                        .lineLimit(1)
+                                }
                             }
                             Spacer(minLength: 0)
                         }
@@ -544,21 +560,44 @@ private struct NativeReportView: View {
         }
     }
 
+    private var highlightEntries: [(kind: String, record: MediaRecord)] {
+        guard records.count >= 3 else { return [] }
+        var used = Set<UUID>()
+        if let featured = ranked.first {
+            used.insert(featured.id)
+        }
+        var result: [(kind: String, record: MediaRecord)] = []
+        if let earliest = sorted.reversed().first(where: { !used.contains($0.id) }) {
+            used.insert(earliest.id)
+            result.append(("首次记录", earliest))
+        }
+        if let latest = sorted.first(where: { !used.contains($0.id) }) {
+            used.insert(latest.id)
+            result.append(("最近记录", latest))
+        }
+        let commentsByLength = comments.sorted {
+            let lLen = trimmedCommentLength($0)
+            let rLen = trimmedCommentLength($1)
+            if lLen != rLen { return lLen > rLen }
+            return $0.rating > $1.rating
+        }
+        if let longest = commentsByLength.first(where: { !used.contains($0.id) }) {
+            used.insert(longest.id)
+            result.append(("最长短评", longest))
+        }
+        return result
+    }
+
     private var highlightSection: some View {
-        Group {
-            if records.count >= 3 {
+        let entries = highlightEntries
+        return Group {
+            if !entries.isEmpty {
                 VStack(alignment: .leading, spacing: 9) {
                     sectionHeader(query.mediaType == .book ? "阅读片段" : "影记片段", en: "Highlights", count: nil)
                         .padding(.top, 26)
                     VStack(spacing: 7) {
-                        if let earliest = sorted.last {
-                            highlightCard("首次记录", record: earliest)
-                        }
-                        if let latest = sorted.first {
-                            highlightCard("最近记录", record: latest)
-                        }
-                        if let longest = comments.max(by: { trimmedCommentLength($0) < trimmedCommentLength($1) }) {
-                            highlightCard("最长短评", record: longest)
+                        ForEach(entries, id: \.record.id) { entry in
+                            highlightCard(entry.kind, record: entry.record)
                         }
                     }
                 }
@@ -581,11 +620,11 @@ private struct NativeReportView: View {
                         .foregroundStyle(p.dim)
                         .lineLimit(1)
                 }
-                Text(displayTitle(record))
+                Text(record.title.trimmingCharacters(in: .whitespacesAndNewlines))
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(p.text)
                     .lineLimit(2)
-                Text(record.comment.isEmpty ? record.statsText : record.comment)
+                Text(highlightText(record))
                     .font(.system(size: 8.5))
                     .foregroundStyle(p.muted)
                     .lineLimit(4)
@@ -596,6 +635,24 @@ private struct NativeReportView: View {
         .background(p.panel)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(p.line, lineWidth: 1))
+    }
+
+    private func highlightText(_ record: MediaRecord) -> String {
+        let comment = record.comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !comment.isEmpty { return comment }
+        let summary = record.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !summary.isEmpty { return summary }
+        return record.statsText
+    }
+
+    private func featuredBodyText(_ record: MediaRecord) -> String {
+        let comment = record.comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !comment.isEmpty { return comment }
+        return record.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func featuredCommentLineLimit(_ title: String) -> Int {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).count > 10 ? 5 : 6
     }
 
     private var posterDisplay: [MediaRecord] {
@@ -1113,19 +1170,34 @@ private struct NativeReportView: View {
         }
     }
 
+    private var quoteExcludedIDs: Set<UUID> {
+        var ids = Set(highlightEntries.map(\.record.id))
+        if let featured = ranked.first {
+            ids.insert(featured.id)
+        }
+        return ids
+    }
+
     private var quoteSection: some View {
-        Group {
-            if !comments.isEmpty {
+        let excludedIDs = quoteExcludedIDs
+        let quoteRecords = Array(
+            comments
+                .filter { !excludedIDs.contains($0.id) }
+                .sorted {
+                    let lLen = trimmedCommentLength($0)
+                    let rLen = trimmedCommentLength($1)
+                    if lLen != rLen { return lLen > rLen }
+                    return $0.rating > $1.rating
+                }
+                .prefix(5)
+        )
+        return Group {
+            if !quoteRecords.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     sectionHeader("短评精选", en: "Notes", count: "\(comments.count) 条")
                         .padding(.top, 26)
                     VStack(spacing: 7) {
-                        ForEach(Array(comments.sorted {
-                            let lLen = trimmedCommentLength($0)
-                            let rLen = trimmedCommentLength($1)
-                            if lLen != rLen { return lLen > rLen }
-                            return $0.rating > $1.rating
-                        }.prefix(5)), id: \.id) { record in
+                        ForEach(quoteRecords, id: \.id) { record in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(alignment: .top, spacing: 7) {
                                     Text("“")
@@ -1209,10 +1281,18 @@ private struct NativeReportView: View {
     }
 
     private func metaLine(_ record: MediaRecord) -> some View {
-        Text("\(stars(record.rating))  \(DateFormatter.recordDate.string(from: record.effectiveDate))  \(record.statsText)")
-            .font(.system(size: 8.5))
-            .foregroundStyle(p.muted)
-            .lineLimit(1)
+        HStack(spacing: 5) {
+            Text("\(DateFormatter.recordDate.string(from: record.effectiveDate))  \(record.statsText)")
+                .font(.system(size: 8.5))
+                .foregroundStyle(p.muted)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Text(stars(record.rating))
+                .font(.system(size: 8.5))
+                .foregroundStyle(record.rating > 0 ? p.gold : p.dim)
+                .lineLimit(1)
+        }
+        .lineLimit(1)
     }
 
     private func metaText(_ record: MediaRecord) -> String {

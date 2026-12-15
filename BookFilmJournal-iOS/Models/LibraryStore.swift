@@ -434,6 +434,24 @@ final class LibraryStore {
             ?? matches.first
     }
 
+    func doneRecordComment(mediaType: MediaType, subjectID: String, title: String? = nil) -> String {
+        let direct = doneRecord(mediaType: mediaType, subjectID: subjectID, title: title)?
+            .comment.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !direct.isEmpty { return direct }
+        guard mediaType == .book, let title else { return "" }
+        let normalized = normalizedBookTitle(title)
+        guard !normalized.isEmpty else { return "" }
+        return records
+            .filter {
+                !$0.isDeleted && $0.mediaType == .book && $0.status == .done
+                    && normalizedBookTitle($0.title) == normalized
+                    && !$0.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            .sorted { $0.effectiveDate > $1.effectiveDate }
+            .first?
+            .comment.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
     func doneRecord(mediaType: MediaType, subjectID: String, title: String? = nil) -> MediaRecord? {
         if let direct = records.first(where: {
             !$0.isDeleted && $0.mediaType == mediaType && $0.status == .done && $0.subjectID == subjectID

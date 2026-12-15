@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct RecordSearchView: View {
     @Environment(LibraryStore.self) private var store
@@ -8,8 +11,10 @@ struct RecordSearchView: View {
     var onLocate: ((MediaRecord) -> Void)? = nil
     @State private var query = ""
     @State private var submittedQuery = ""
+    @FocusState private var searchFocused: Bool
     @State private var selected: MediaRecord?
     @State private var recent: [String] = []
+    @State private var keyboardInset: CGFloat = 0
 
     private static let recentKey = "bookfilm.recentSearches"
 
@@ -38,7 +43,7 @@ struct RecordSearchView: View {
         VStack(spacing: 0) {
             SheetGrabber()
             HStack(spacing: 10) {
-                SearchField(placeholder: L10n.Records.searchTitleOrReview, text: $query, onSubmit: submitSearch)
+                SearchField(placeholder: L10n.Records.searchTitleOrReview, text: $query, onSubmit: submitSearch, focus: $searchFocused)
                 Button(L10n.Common.cancel) { dismiss() }
                     .font(.appBodySmall)
                     .foregroundStyle(Theme.gold)
@@ -46,6 +51,7 @@ struct RecordSearchView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 12)
+            .fixedSize(horizontal: false, vertical: true)
 
             if submittedQuery.isEmpty {
                 ScrollView {
@@ -77,6 +83,7 @@ struct RecordSearchView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
+                    .padding(.bottom, keyboardInset)
                 }
             } else {
                 List {
@@ -125,15 +132,40 @@ struct RecordSearchView: View {
                 .background(Theme.sheet)
                 .environment(\.defaultMinListRowHeight, 1)
                 .contentMargins(.top, 0, for: .scrollContent)
-                .contentMargins(.bottom, 24, for: .scrollContent)
+                .contentMargins(.bottom, 24 + keyboardInset, for: .scrollContent)
             }
         }
         .background(Theme.sheet.ignoresSafeArea())
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .sheet(item: $selected) { record in
             RecordDetailView(recordID: record.id)
                 .presentationDetents([.large])
         }
         .onAppear(perform: loadRecent)
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            searchFocused = true
+        }
+        #if canImport(UIKit)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
+            let height = window?.bounds.height ?? frame.minY
+            let next = max(0, height - frame.minY)
+            guard abs(keyboardInset - next) > 1 else { return }
+            withAnimation(.easeOut(duration: 0.22)) {
+                keyboardInset = next
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            guard keyboardInset > 0 else { return }
+            withAnimation(.easeOut(duration: 0.22)) {
+                keyboardInset = 0
+            }
+        }
+        #endif
         .onChange(of: query) { _, value in
             if value.trimmingCharacters(in: .whitespacesAndNewlines) != submittedQuery {
                 submittedQuery = ""

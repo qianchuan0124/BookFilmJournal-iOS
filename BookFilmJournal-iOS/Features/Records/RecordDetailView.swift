@@ -17,6 +17,7 @@ struct RecordDetailView: View {
     @State private var showNotes = false
     @State private var showCoverPicker = false
     @State private var showCoverPreview = false
+    @State private var showTop250 = false
     @State private var isLoadingMetadata = false
     @State private var bookNoteCount: Int?
     @State private var toast: String?
@@ -44,13 +45,15 @@ struct RecordDetailView: View {
                         if record.mediaType == .book {
                             bookNotesCard(record)
                         }
-                        let hasComment = !record.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        let displayComment = store.doneRecordComment(
+                            mediaType: record.mediaType,
+                            subjectID: record.subjectID,
+                            title: record.title
+                        )
+                        let hasComment = !displayComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         let hasSummary = !record.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         if hasComment {
-                            narrativeSection(title: L10n.Records.thoughts, text: record.comment)
-                            if hasSummary {
-                                narrativeSection(title: L10n.Data.summary, text: record.summary)
-                            }
+                            narrativeSection(title: L10n.Records.thoughts, text: displayComment)
                         } else if hasSummary {
                             narrativeSection(title: L10n.Data.summary, text: record.summary)
                         } else {
@@ -143,6 +146,10 @@ struct RecordDetailView: View {
                 .fullScreenCover(isPresented: $showCoverPreview) {
                     CoverFullscreenView(record: record)
                 }
+                .sheet(isPresented: $showTop250) {
+                    Top250ListView(media: record.mediaType, currentSubjectID: record.subjectID)
+                        .presentationDetents([.large])
+                }
             } else {
                 Text(L10n.Records.recordNotFound)
                     .foregroundStyle(Theme.text2)
@@ -207,7 +214,13 @@ struct RecordDetailView: View {
                     HStack(spacing: 6) {
                         TagView(text: record.statusLabel, style: record.isWish ? .wish : .read)
                         if topRank > 0 {
-                            Top250Badge(rank: topRank)
+                            Button {
+                                showTop250 = true
+                            } label: {
+                                Top250Badge(rank: topRank)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.Records.doubanTop250)
                         }
                     }
 
@@ -331,17 +344,28 @@ struct RecordDetailView: View {
             ) {
                 #if canImport(UIKit)
                 UIPasteboard.general.string = text
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                toast = L10n.Records.copied
                 #endif
+                markCopied()
             }
+            #if canImport(UIKit)
+            DetailSelectableText(text: text, onCopy: markCopied)
+                .padding(.horizontal, 2)
+            #else
             Text(text)
                 .font(.appBody)
                 .foregroundStyle(Theme.text2)
                 .lineSpacing(6)
                 .textSelection(.enabled)
                 .padding(.horizontal, 2)
+            #endif
         }
+    }
+
+    private func markCopied() {
+        #if canImport(UIKit)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        #endif
+        toast = L10n.Records.copied
     }
 
     private func infoRow(_ label: String, value: String, valueColor: Color, showsDivider: Bool = true) -> some View {
@@ -915,3 +939,78 @@ private struct CoverPickerSheet: View {
         }
     }
 }
+
+#if canImport(UIKit)
+private final class DetailCopyReportingTextView: UITextView {
+    var onCopy: (() -> Void)?
+
+    override func copy(_ sender: Any?) {
+        super.copy(sender)
+        guard let range = selectedTextRange, !range.isEmpty else { return }
+        onCopy?()
+    }
+}
+
+private struct DetailSelectableText: UIViewRepresentable {
+    @Environment(\.colorScheme) private var colorScheme
+    let text: String
+    let onCopy: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = DetailCopyReportingTextView()
+        view.isEditable = false
+        view.isSelectable = true
+        view.isScrollEnabled = false
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.textContainerInset = .zero
+        view.contentInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.textContainer.maximumNumberOfLines = 0
+        view.textContainer.lineBreakMode = .byWordWrapping
+        view.textContainer.widthTracksTextView = true
+        view.dataDetectorTypes = []
+        view.tintColor = UIColor(Theme.gold)
+        view.onCopy = onCopy
+        applyText(to: view)
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        let signature = "\(text)|\(colorScheme)"
+        if context.coordinator.signature != signature {
+            context.coordinator.signature = signature
+            applyText(to: view)
+        }
+        view.tintColor = UIColor(Theme.gold)
+        (view as? DetailCopyReportingTextView)?.onCopy = onCopy
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        guard let width = proposal.width else { return nil }
+        let height = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: width, height: ceil(height))
+    }
+
+    private func applyText(to view: UITextView) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 6
+        paragraph.lineBreakMode = .byWordWrapping
+        let attributed = NSAttributedString(
+            string: text,
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 16),
+                .foregroundColor: UIColor(Theme.text2),
+                .paragraphStyle: paragraph,
+            ]
+        )
+        view.attributedText = attributed
+    }
+
+    final class Coordinator {
+        var signature = ""
+    }
+}
+#endif

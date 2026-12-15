@@ -302,7 +302,7 @@ iOS 入口：**设置 → 读书笔记**，也可从读书记录、豆列书籍�
 
 - iOS 从桌面 SQLite 快照读取 `records/doulist_items/plan_items.summary` 和 `book_meta/movie_meta.community_rating`，用于记录、豆列和计划展示；
 - iOS 写回 SQLite 快照时会写入已知的 `summary` / `community_rating`，但 sidecar 不写这两个字段；如果 iOS 本地值为空，桌面端恢复时应保留本机已有值，避免被空值覆盖；
-- `summary_skip_ids` / `rating_skip_ids` 和 Top250 缓存属于本机状态，不同步；iOS 自行拉取 Top250 并缓存 7 天；
+- `summary_skip_ids` / `rating_skip_ids` 和 Top250 缓存属于本机状态，不同步；iOS 自行拉取 Top250 并缓存 7 天；详情页点击 Top250 徽标读取本机榜单缓存，四列展示排名/名称/豆瓣评分/链接，点击链接优先跳转豆瓣 App；
 - 桌面端恢复 iOS 快照时仍以桌面端已有简介/评分为准，iOS 只补空值；
 - iOS「设置 → 数据迁移」提供“补全豆瓣简介与评分”，按需抓取后只写本机，不写 sidecar；
 - 补全请求串行，单条间隔 1.2 秒；403/418/429/rate_limit 暂停 20 秒重试，仍失败则暂停该媒体类型；连续 3 次网络失败停止本轮；无简介/无评分条目写入本机 skip 列表，避免反复请求。该补全会在豆瓣同步完成后自动执行一次，也可在数据迁移页手动触发；App 启动时不再自动批量补全。

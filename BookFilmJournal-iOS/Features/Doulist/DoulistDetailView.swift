@@ -319,6 +319,7 @@ struct DoulistItemEditor: View {
     @State private var wordsText: String
     @State private var isRead: Bool
     @State private var showNotes = false
+    @State private var showTop250 = false
 
     init(item: DoulistItem, onSaved: (() -> Void)? = nil) {
         self.item = item
@@ -333,8 +334,10 @@ struct DoulistItemEditor: View {
         let matchedRecord = store.doneRecord(mediaType: item.mediaType, subjectID: item.subjectID, title: item.title)
         let myRating = (isRead || matchedRecord != nil) ? (matchedRecord?.rating ?? item.rating ?? 0) : 0
         let communityRating = item.communityRating > 0 ? item.communityRating : (matchedRecord?.communityRating ?? 0)
+        let recordComment = store.doneRecordComment(mediaType: item.mediaType, subjectID: item.subjectID, title: item.title)
+        let itemComment = (item.comment ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let myComment = (isRead || matchedRecord != nil)
-            ? (matchedRecord?.comment ?? item.comment ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            ? (recordComment.isEmpty ? itemComment : recordComment)
             : ""
         let summaryText = (item.summary.isEmpty ? (matchedRecord?.summary ?? "") : item.summary)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -356,7 +359,13 @@ struct DoulistItemEditor: View {
                                 .font(.appTitle)
                                 .foregroundStyle(Theme.text)
                             if top250.isTop250(media: item.mediaType, subjectID: item.subjectID) {
-                                Top250Badge()
+                                Button {
+                                    showTop250 = true
+                                } label: {
+                                    Top250Badge()
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(L10n.Records.doubanTop250)
                             }
                         }
                         Text(L10n.Doulist.itemDoubanSource)
@@ -418,9 +427,7 @@ struct DoulistItemEditor: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 12)
-                }
-
-                if !summaryText.isEmpty {
+                } else if !summaryText.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(L10n.Data.summary)
                             .font(.appBodySmall)
@@ -456,6 +463,10 @@ struct DoulistItemEditor: View {
         }
         .sheet(isPresented: $showNotes) {
             BookNotesView(bookTitle: item.title, closesSheet: true)
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showTop250) {
+            Top250ListView(media: item.mediaType, currentSubjectID: item.subjectID)
                 .presentationDetents([.large])
         }
     }

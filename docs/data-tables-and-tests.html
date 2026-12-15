@@ -590,18 +590,18 @@
 <div class="panel" id="p5">
   <h2>测试概览</h2>
   <div class="stat-row">
-    <div class="stat"><b>33</b><span>总自动化用例</span></div>
-    <div class="stat"><b>32</b><span>XCTest 单元</span></div>
+    <div class="stat"><b>40</b><span>总自动化用例</span></div>
+    <div class="stat"><b>39</b><span>XCTest 单元</span></div>
     <div class="stat"><b>1</b><span>XCUITest UI</span></div>
-    <div class="stat"><b>33/33</b><span>全部通过</span></div>
+    <div class="stat"><b>40/40</b><span>全部通过</span></div>
     <div class="stat"><b>0</b><span>失败用例</span></div>
     <div class="stat"><b>7</b><span>测试功能分组</span></div>
   </div>
-  <p class="muted small">最近验证：2026-12-14 · <code>./Scripts/run_tests.sh</code> · 32 个 XCTest + 1 个 XCUITest，5 个测试文件 / 5 个测试类覆盖 7 个功能模块。</p>
+  <p class="muted small">最近验证：2026-12-15 · <code>./Scripts/run_tests.sh</code> · 39 个 XCTest + 1 个 XCUITest，7 个测试文件 / 7 个测试类覆盖 9 个功能模块。</p>
 
   <h2>测试入口</h2>
   <div class="card">
-    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 33/33</span></p>
+    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 40/40</span></p>
     <pre>./Scripts/run_tests.sh
 # 指定模拟器
 SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_tests.sh</pre>
@@ -616,18 +616,18 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
   </div>
 
   <div class="recent-tests card">
-    <div class="recent-head"><b>最近加入的单测</b><span>最近 3 项 · 2026-12-14</span></div>
+    <div class="recent-head"><b>最近加入的单测</b><span>最近 3 项 · 2026-12-15</span></div>
     <div class="recent-grid">
-      <a class="recent-item" href="#test-apply-metadata" onclick="jumpToTest('test-apply-metadata'); return false;" title="testApplyMetadataFillsMissingSummaryAndRating - 简介评分只补空值"><span class="recent-name">testApplyMetadataFillsMissingSummaryAndRating</span><span class="recent-purpose">- 简介评分只补空值</span></a>
-      <a class="recent-item" href="#test-record-display-metadata" onclick="jumpToTest('test-record-display-metadata'); return false;" title="testRecordDisplayTitleAndCommunityRating - 标题与豆瓣评分展示"><span class="recent-name">testRecordDisplayTitleAndCommunityRating</span><span class="recent-purpose">- 标题与豆瓣评分展示</span></a>
-      <a class="recent-item" href="#test-legacy-record-decode" onclick="jumpToTest('test-legacy-record-decode'); return false;" title="testLegacyRecordWithoutMetadataFieldsDecodes - 旧 JSON 兼容解码"><span class="recent-name">testLegacyRecordWithoutMetadataFieldsDecodes</span><span class="recent-purpose">- 旧 JSON 兼容解码</span></a>
+      <a class="recent-item" href="#test-top250-cache-items" onclick="jumpToTest('test-top250-cache-items'); return false;" title="testCacheItemsLoadSortedWithRatingAndURL - Top250 条目缓存"><span class="recent-name">testCacheItemsLoadSortedWithRatingAndURL</span><span class="recent-purpose">- Top250 条目缓存</span></a>
+      <a class="recent-item" href="#test-top250-legacy-cache" onclick="jumpToTest('test-top250-legacy-cache'); return false;" title="testLegacyCacheKeepsRankAndLeavesItemsEmpty - Top250 旧缓存兼容"><span class="recent-name">testLegacyCacheKeepsRankAndLeavesItemsEmpty</span><span class="recent-purpose">- Top250 旧缓存兼容</span></a>
+      <a class="recent-item" href="#test-reconcile-propagates-metadata" onclick="jumpToTest('test-reconcile-propagates-metadata'); return false;" title="testReconcilePropagatesMetadataAcrossCollections - 元数据跨集合传播"><span class="recent-name">testReconcilePropagatesMetadataAcrossCollections</span><span class="recent-purpose">- 元数据跨集合传播</span></a>
     </div>
   </div>
 
   <h2>用例明细</h2>
   <p class="sub">按功能模块分组 · 20 XCTest + 1 XCUITest · 加入时间 2026-12-11 / 2026-12-13</p>
   <div class="tbl-grid">
-    <div class="group-h"><span class="dot-badge" style="background:#f85149"></span><span>记录去重与同步残留</span><span class="group-count">12 项</span></div>
+    <div class="group-h"><span class="dot-badge" style="background:#f85149"></span><span>记录去重与同步残留</span><span class="group-count">15 项</span></div>
     <div class="group-desc">豆瓣想看变成已读、同步删除和隐藏影子产生的过渡记录；保证记录页不重复、回收站不残留旧副本，同时保护手动删除。</div>
 
     <div class="rel-card issue-card" id="test-replace-cloud-restore">
@@ -764,11 +764,32 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="status auto">XCTest · 元数据补全</span><span class="test-time">加入 2026-12-14</span>
     </div>
 
+    <div class="rel-card issue-card" id="test-done-comment-same-title">
+      <div class="rel-title">同书名短评回退</div>
+      <div class="rel-body">同一本书不同豆瓣版本没有短评时，回退使用同书名其他版本的短评。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testDoneRecordCommentFallsBackToSameTitleEdition</code></p></div>
+      <span class="status auto">XCTest · 详情展示</span><span class="test-time">加入 2026-12-15</span>
+    </div>
+
     <div class="rel-card issue-card" id="test-legacy-record-decode">
       <div class="rel-title">旧 JSON 兼容解码</div>
       <div class="rel-body">旧 library.json 缺少 summary/communityRating 时仍能加载，不丢历史记录。</div>
       <div class="case-detail"><p><b>用例</b>：<code>testLegacyRecordWithoutMetadataFieldsDecodes</code></p><p><b>断言</b>：缺失字段回退为空串和 0。</p></div>
       <span class="status auto">XCTest · 兼容解码</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-reconcile-propagates-metadata">
+      <div class="rel-title">元数据跨集合传播</div>
+      <div class="rel-body">记录补齐简介/评分后同步更新关联豆列、计划及同 subject 记录。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testReconcilePropagatesMetadataAcrossCollections</code></p></div>
+      <span class="status auto">XCTest · 元数据补全</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-record-lookup-done-over-wish">
+      <div class="rel-title">已读优先于想看查询</div>
+      <div class="rel-body">同一 subject 同时存在已读和想看时，记录查询优先返回已读。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testRecordLookupPrefersDoneOverWish</code></p></div>
+      <span class="status auto">XCTest · 记录查询</span><span class="test-time">加入 2026-12-14</span>
     </div>
 
     <div class="group-h"><span class="dot-badge" style="background:#e3b341"></span><span>Excel 导入一致性</span><span class="group-count">1 项</span></div>
@@ -838,6 +859,29 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       </div>
       <span class="status auto">XCTest · SQLite 快照</span>
       <span class="test-time">加入 2026-12-11</span>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#3fb950"></span><span>Top250 榜单缓存</span><span class="group-count">3 项</span></div>
+
+    <div class="rel-card issue-card" id="test-top250-cache-items">
+      <div class="rel-title">Top250 条目缓存</div>
+      <div class="rel-body">榜单缓存按排名读取名称、豆瓣评分与链接，并供详情页榜单展示。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testCacheItemsLoadSortedWithRatingAndURL</code></p></div>
+      <span class="status auto">XCTest · Top250 缓存</span><span class="test-time">加入 2026-12-15</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-top250-legacy-cache">
+      <div class="rel-title">Top250 旧缓存兼容</div>
+      <div class="rel-body">旧版仅含排名映射的缓存仍能显示徽标，列表为空等待刷新。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testLegacyCacheKeepsRankAndLeavesItemsEmpty</code></p></div>
+      <span class="status auto">XCTest · Top250 缓存</span><span class="test-time">加入 2026-12-15</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-top250-refresh-failure">
+      <div class="rel-title">Top250 刷新失败保留过期缓存</div>
+      <div class="rel-body">榜单刷新失败时不推进 fetched_at，后续仍会重试且保留已有缓存条目。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testFailedRefreshDoesNotMarkStaleCacheFresh</code></p></div>
+      <span class="status auto">XCTest · Top250 缓存</span><span class="test-time">加入 2026-12-15</span>
     </div>
 
     <div class="group-h"><span class="dot-badge" style="background:#d2a8ff"></span><span>报告渲染与分享</span><span class="group-count">8 项</span></div>
@@ -911,6 +955,15 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <div class="rel-body">匹配封面按原比例渲染，不匹配时使用占位裁切。</div>
       <div class="case-detail"><p><b>用例</b>：<code>testPosterTileImageRendererHandlesMatchingAndMismatchedAspects</code></p></div>
       <span class="status auto">XCTest · 海报渲染</span><span class="test-time">加入 2026-12-14</span>
+    </div>
+
+    <div class="group-h"><span class="dot-badge" style="background:#3fb950"></span><span>计划导出</span><span class="group-count">1 项</span></div>
+
+    <div class="rel-card issue-card" id="test-plan-export-themes">
+      <div class="rel-title">计划 PNG 亮暗主题导出</div>
+      <div class="rel-body">浅色/深色主题都能通过 ImageRenderer 生成非空 PNG 文件。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testRendersPlanPNGForLightAndDark</code></p></div>
+      <span class="status auto">XCTest · 计划导出</span><span class="test-time">加入 2026-12-15</span>
     </div>
 
     <div class="group-h"><span class="dot-badge" style="background:#f0883e"></span><span>UI 自动化</span><span class="group-count">1 项</span></div>

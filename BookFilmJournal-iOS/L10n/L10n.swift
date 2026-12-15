@@ -598,10 +598,34 @@ enum L10n {
         static let titleLabel = L10nCore.string("records_titleLabel")
         /// 想读时间
         static let toReadDate = L10nCore.string("records_toReadDate")
+        /// 图书 Top250
+        static let top250BookTitle = L10nCore.string("records_top250BookTitle")
+        /// 链接
+        static let top250ColumnLink = L10nCore.string("records_top250ColumnLink")
+        /// 名称
+        static let top250ColumnName = L10nCore.string("records_top250ColumnName")
+        /// 排名
+        static let top250ColumnRank = L10nCore.string("records_top250ColumnRank")
+        /// 豆瓣评分
+        static let top250ColumnRating = L10nCore.string("records_top250ColumnRating")
+        /// 榜单缓存尚未就绪，请稍后重试
+        static let top250Empty = L10nCore.string("records_top250Empty")
+        /// 豆瓣 Top250 榜单每 7 天自动更新；点击「豆瓣链接」跳转豆瓣 App。
+        static let top250Hint = L10nCore.string("records_top250Hint")
+        /// 豆瓣链接
+        static let top250LinkAction = L10nCore.string("records_top250LinkAction")
+        /// 正在读取榜单…
+        static let top250Loading = L10nCore.string("records_top250Loading")
+        /// 已标记
+        static let top250Marked = L10nCore.string("records_top250Marked")
+        /// 影视 Top250
+        static let top250MovieTitle = L10nCore.string("records_top250MovieTitle")
         /// 第 %@ 名
         static func top250Rank(_ p1: Any) -> String {
             L10nCore.string("records_top250Rank", String(describing: p1))
         }
+        /// 重试
+        static let top250Retry = L10nCore.string("records_top250Retry")
         /// 共 %@ 条
         static func totalCount(_ p1: Any) -> String {
             L10nCore.string("records_totalCount", String(describing: p1))
@@ -834,6 +858,8 @@ enum L10n {
         }
         /// 书影记录 · PLAN
         static let exportTitle = L10nCore.string("plan_export_title")
+        /// 正在导出 PNG…
+        static let exporting = L10nCore.string("plan_exporting")
         /// 进行中
         static let inProgress = L10nCore.string("plan_inProgress")
         /// 条目详情
@@ -1586,9 +1612,9 @@ enum L10n {
         static func snapshotNotesSummary(_ p1: Any) -> String {
             L10nCore.string("cloud_snapshot_notes_summary", String(describing: p1))
         }
-        /// %@ 条记录 · %@ 个豆列 · %@ 个计划
-        static func snapshotSummary(_ p1: Any, _ p2: Any, _ p3: Any) -> String {
-            L10nCore.string("cloud_snapshot_summary", String(describing: p1), String(describing: p2), String(describing: p3))
+        /// 电影 %@ 部 · 书籍 %@ 本 · 豆列 %@ 个（%@ 条） · 计划 %@ 个（%@ 条）
+        static func snapshotSummary(_ p1: Any, _ p2: Any, _ p3: Any, _ p4: Any, _ p5: Any, _ p6: Any) -> String {
+            L10nCore.string("cloud_snapshot_summary", String(describing: p1), String(describing: p2), String(describing: p3), String(describing: p4), String(describing: p5), String(describing: p6))
         }
         /// SQLite 执行失败
         static let sqliteFailed = L10nCore.string("cloud_sqlite_failed")

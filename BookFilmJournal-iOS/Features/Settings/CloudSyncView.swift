@@ -424,14 +424,7 @@ private struct SyncSnapshotListView: View {
                     Text(localCounts.summary(alwaysShowNotes: true))
                         .font(.appCaption)
                         .foregroundStyle(Theme.text3)
-                    Text(L10n.Cloud.localDetailCounts(
-                        String(describing: localCounts.movies),
-                        String(describing: localCounts.books),
-                        String(describing: localCounts.doulistItems),
-                        String(describing: localCounts.planItems)
-                    ))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text4)
+
                 }
                 Spacer(minLength: 0)
             }

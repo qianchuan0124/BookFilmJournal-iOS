@@ -335,6 +335,19 @@ final class LibraryStoreTests: XCTestCase {
     }
 
 
+    func testDoneRecordCommentFallsBackToSameTitleEdition() {
+        var direct = record("卡拉马佐夫兄弟", subjectID: "1856494", status: .done, media: .book, hidden: true)
+        direct.comment = ""
+        var otherEdition = record("卡拉马佐夫兄弟", subjectID: "25887924", status: .done, media: .book)
+        otherEdition.comment = "同一本书的短评"
+        store.records = [direct, otherEdition]
+
+        XCTAssertEqual(
+            store.doneRecordComment(mediaType: .book, subjectID: "1856494", title: "卡拉马佐夫兄弟"),
+            "同一本书的短评"
+        )
+    }
+
     func testApplyMetadataFillsMissingSummaryAndRating() {
         let subject = "metadata-1"
         store.records = [record("记录", subjectID: subject)]

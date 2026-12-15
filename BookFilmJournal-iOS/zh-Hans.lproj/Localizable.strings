@@ -815,7 +815,7 @@
 "sync_progress_doulists" = "读取豆列…";
 "sync_progress_covers" = "缓存封面…";
 "sync_progress_cover_cache" = "缓存封面 %@/%@";
-"cloud_snapshot_summary" = "%@ 条记录 · %@ 个豆列 · %@ 个计划";
+"cloud_snapshot_summary" = "电影 %@ 部 · 书籍 %@ 本 · 豆列 %@ 个（%@ 条） · 计划 %@ 个（%@ 条）";
 "cloud_sqlite_failed" = "SQLite 执行失败";
 
 "records_locate" = "定位";
@@ -872,3 +872,16 @@
 "records_doubanTop250" = "豆瓣 Top250";
 "records_top250Rank" = "第 %@ 名";
 "notes_count" = "%@ 条笔记";
+"records_top250MovieTitle" = "影视 Top250";
+"records_top250BookTitle" = "图书 Top250";
+"records_top250Hint" = "豆瓣 Top250 榜单每 7 天自动更新；点击「豆瓣链接」跳转豆瓣 App。";
+"records_top250ColumnRank" = "排名";
+"records_top250ColumnName" = "名称";
+"records_top250ColumnRating" = "豆瓣评分";
+"records_top250ColumnLink" = "链接";
+"records_top250LinkAction" = "豆瓣链接";
+"records_top250Empty" = "榜单缓存尚未就绪，请稍后重试";
+"records_top250Loading" = "正在读取榜单…";
+"records_top250Retry" = "重试";
+"records_top250Marked" = "已标记";
+"plan_exporting" = "正在导出 PNG…";
