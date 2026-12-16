@@ -335,6 +335,20 @@ final class LibraryStoreTests: XCTestCase {
     }
 
 
+    func testMatchedRecordFallsBackToSameBookTitle() {
+        var record = record("我与地坛", subjectID: "5910656", status: .done, media: .book)
+        record.isHidden = nil
+        store.records = [record]
+
+        let matched = store.matchedRecord(
+            mediaType: .book,
+            subjectID: "1209899",
+            title: "我与地坛"
+        )
+        XCTAssertEqual(matched?.subjectID, "5910656")
+        XCTAssertEqual(matched?.status, .done)
+    }
+
     func testDoneRecordCommentFallsBackToSameTitleEdition() {
         var direct = record("卡拉马佐夫兄弟", subjectID: "1856494", status: .done, media: .book, hidden: true)
         direct.comment = ""

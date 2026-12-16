@@ -885,3 +885,4 @@
 "records_top250Retry" = "重试";
 "records_top250Marked" = "已标记";
 "plan_exporting" = "正在导出 PNG…";
+"records_top250ReadSummary" = "%@ %@ %@ · 共 %@ %@";

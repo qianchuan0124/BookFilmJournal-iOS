@@ -590,18 +590,18 @@
 <div class="panel" id="p5">
   <h2>测试概览</h2>
   <div class="stat-row">
-    <div class="stat"><b>40</b><span>总自动化用例</span></div>
-    <div class="stat"><b>39</b><span>XCTest 单元</span></div>
+    <div class="stat"><b>41</b><span>总自动化用例</span></div>
+    <div class="stat"><b>40</b><span>XCTest 单元</span></div>
     <div class="stat"><b>1</b><span>XCUITest UI</span></div>
-    <div class="stat"><b>40/40</b><span>全部通过</span></div>
+    <div class="stat"><b>41/41</b><span>全部通过</span></div>
     <div class="stat"><b>0</b><span>失败用例</span></div>
     <div class="stat"><b>7</b><span>测试功能分组</span></div>
   </div>
-  <p class="muted small">最近验证：2026-12-15 · <code>./Scripts/run_tests.sh</code> · 39 个 XCTest + 1 个 XCUITest，7 个测试文件 / 7 个测试类覆盖 9 个功能模块。</p>
+  <p class="muted small">最近验证：2026-12-15 · <code>./Scripts/run_tests.sh</code> · 40 个 XCTest + 1 个 XCUITest，7 个测试文件 / 7 个测试类覆盖 9 个功能模块。</p>
 
   <h2>测试入口</h2>
   <div class="card">
-    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 40/40</span></p>
+    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 41/41</span></p>
     <pre>./Scripts/run_tests.sh
 # 指定模拟器
 SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_tests.sh</pre>
@@ -861,7 +861,7 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="test-time">加入 2026-12-11</span>
     </div>
 
-    <div class="group-h"><span class="dot-badge" style="background:#3fb950"></span><span>Top250 榜单缓存</span><span class="group-count">3 项</span></div>
+    <div class="group-h"><span class="dot-badge" style="background:#3fb950"></span><span>Top250 榜单缓存</span><span class="group-count">4 项</span></div>
 
     <div class="rel-card issue-card" id="test-top250-cache-items">
       <div class="rel-title">Top250 条目缓存</div>
@@ -882,6 +882,13 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <div class="rel-body">榜单刷新失败时不推进 fetched_at，后续仍会重试且保留已有缓存条目。</div>
       <div class="case-detail"><p><b>用例</b>：<code>testFailedRefreshDoesNotMarkStaleCacheFresh</code></p></div>
       <span class="status auto">XCTest · Top250 缓存</span><span class="test-time">加入 2026-12-15</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-top250-title-match">
+      <div class="rel-title">Top250 同书名状态匹配</div>
+      <div class="rel-body">书籍 Top250 条目按同书名匹配记录，避免不同豆瓣版本导致已读标签丢失。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testMatchedRecordFallsBackToSameBookTitle</code></p></div>
+      <span class="status auto">XCTest · Top250 缓存</span><span class="test-time">加入 2026-12-16</span>
     </div>
 
     <div class="group-h"><span class="dot-badge" style="background:#d2a8ff"></span><span>报告渲染与分享</span><span class="group-count">8 项</span></div>

@@ -452,6 +452,59 @@ final class LibraryStore {
             .comment.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
+    func top250Statuses(mediaType: MediaType, entries: [Top250Entry]) -> [String: RecordStatus] {
+        var subjectStatus: [String: RecordStatus] = [:]
+        var bookTitleStatus: [String: RecordStatus] = [:]
+        for record in records where !record.isDeleted && record.mediaType == mediaType {
+            if subjectStatus[record.subjectID] != .done {
+                subjectStatus[record.subjectID] = record.status
+            }
+            if mediaType == .book {
+                let normalized = normalizedBookTitle(record.title)
+                if !normalized.isEmpty, bookTitleStatus[normalized] != .done {
+                    bookTitleStatus[normalized] = record.status
+                }
+            }
+        }
+        var result: [String: RecordStatus] = [:]
+        result.reserveCapacity(entries.count)
+        for entry in entries {
+            if let status = subjectStatus[entry.subjectID] {
+                result[entry.id] = status
+            } else if mediaType == .book {
+                let normalized = normalizedBookTitle(entry.title)
+                if !normalized.isEmpty, let status = bookTitleStatus[normalized] {
+                    result[entry.id] = status
+                }
+            }
+        }
+        return result
+    }
+
+    func matchedRecord(mediaType: MediaType, subjectID: String, title: String? = nil) -> MediaRecord? {
+        if let done = doneRecord(mediaType: mediaType, subjectID: subjectID, title: title) {
+            return done
+        }
+        if let direct = record(subjectID: subjectID, mediaType: mediaType) {
+            return direct
+        }
+        guard mediaType == .book, let title else { return nil }
+        let normalized = normalizedBookTitle(title)
+        guard !normalized.isEmpty else { return nil }
+        return records
+            .filter {
+                !$0.isDeleted && $0.mediaType == .book
+                    && normalizedBookTitle($0.title) == normalized
+            }
+            .sorted { lhs, rhs in
+                let lhsHidden = lhs.isHidden == true
+                let rhsHidden = rhs.isHidden == true
+                if lhsHidden != rhsHidden { return !lhsHidden }
+                return lhs.effectiveDate > rhs.effectiveDate
+            }
+            .first
+    }
+
     func doneRecord(mediaType: MediaType, subjectID: String, title: String? = nil) -> MediaRecord? {
         if let direct = records.first(where: {
             !$0.isDeleted && $0.mediaType == mediaType && $0.status == .done && $0.subjectID == subjectID

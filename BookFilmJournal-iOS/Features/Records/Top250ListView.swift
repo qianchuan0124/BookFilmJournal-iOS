@@ -18,6 +18,9 @@ struct Top250ListView: View {
     }
 
     var body: some View {
+        let currentEntries = entries
+        let statuses = currentEntries.isEmpty ? [:] : store.top250Statuses(mediaType: media, entries: currentEntries)
+        let readCount = statuses.values.filter { $0 == .done }.count
         VStack(spacing: 0) {
             SheetGrabber()
             SheetHeader(
@@ -27,6 +30,17 @@ struct Top250ListView: View {
             )
 
             VStack(alignment: .leading, spacing: 8) {
+                if !currentEntries.isEmpty {
+                    Text(L10n.Records.top250ReadSummary(
+                        media.doneLabel,
+                        String(describing: readCount),
+                        media.noun,
+                        String(describing: currentEntries.count),
+                        media.noun
+                    ))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Theme.goldDeep)
+                }
                 Text(L10n.Records.top250Hint)
                     .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text3)
@@ -37,7 +51,7 @@ struct Top250ListView: View {
             .padding(.trailing, 28)
             .padding(.top, 4)
 
-            if entries.isEmpty {
+            if currentEntries.isEmpty {
                 if !didFinishRefresh || top250.isRefreshing {
                     ProgressView(L10n.Records.top250Loading)
                         .tint(Theme.gold)
@@ -62,8 +76,8 @@ struct Top250ListView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(entries) { entry in
-                                row(entry)
+                            ForEach(currentEntries) { entry in
+                                row(entry, status: statuses[entry.id])
                                     .id(entry.id)
                             }
                         }
@@ -73,7 +87,7 @@ struct Top250ListView: View {
                     }
                     .scrollIndicators(.hidden)
                     .onAppear { scrollToCurrent(proxy: proxy) }
-                    .onChange(of: entries.count) { _, _ in
+                    .onChange(of: currentEntries.count) { _, _ in
                         scrollToCurrent(proxy: proxy)
                     }
                 }
@@ -105,7 +119,7 @@ struct Top250ListView: View {
         }
     }
 
-    private func row(_ entry: Top250Entry) -> some View {
+    private func row(_ entry: Top250Entry, status: RecordStatus?) -> some View {
         let isCurrent = !currentSubjectID.isEmpty && entry.subjectID == currentSubjectID
         return HStack(alignment: .center, spacing: 8) {
             Text(String(format: "%02d", entry.rank))
@@ -119,7 +133,7 @@ struct Top250ListView: View {
                     .foregroundStyle(isCurrent ? Theme.goldDeep : Theme.text)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                if let tag = statusTag(for: entry) {
+                if let tag = statusTag(for: status) {
                     TagView(text: tag.text, style: tag.style)
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.top, 1)
@@ -155,9 +169,9 @@ struct Top250ListView: View {
         }
     }
 
-    private func statusTag(for entry: Top250Entry) -> (text: String, style: TagView.Style)? {
-        guard let record = store.record(subjectID: entry.subjectID, mediaType: media) else { return nil }
-        if record.status == .done {
+    private func statusTag(for status: RecordStatus?) -> (text: String, style: TagView.Style)? {
+        guard let status else { return nil }
+        if status == .done {
             return (media.doneLabel, .read)
         }
         return (L10n.Records.top250Marked, .wish)

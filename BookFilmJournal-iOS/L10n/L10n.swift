@@ -624,6 +624,10 @@ enum L10n {
         static func top250Rank(_ p1: Any) -> String {
             L10nCore.string("records_top250Rank", String(describing: p1))
         }
+        /// %@ %@ %@ · 共 %@ %@
+        static func top250ReadSummary(_ p1: Any, _ p2: Any, _ p3: Any, _ p4: Any, _ p5: Any) -> String {
+            L10nCore.string("records_top250ReadSummary", String(describing: p1), String(describing: p2), String(describing: p3), String(describing: p4), String(describing: p5))
+        }
         /// 重试
         static let top250Retry = L10nCore.string("records_top250Retry")
         /// 共 %@ 条
