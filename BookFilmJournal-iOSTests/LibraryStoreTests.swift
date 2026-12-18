@@ -349,6 +349,23 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(matched?.status, .done)
     }
 
+    func testMatchedRecordNormalizesEditionSubtitles() {
+        var trilogy = record("三体：“地球往事”三部曲之一", subjectID: "2567698", status: .done, media: .book)
+        trilogy.isHidden = nil
+        var world = record("平凡的世界（全三册）", subjectID: "3523041", status: .done, media: .book)
+        world.isHidden = nil
+        store.records = [trilogy, world]
+
+        XCTAssertEqual(
+            store.matchedRecord(mediaType: .book, subjectID: "6518605", title: "三体全集")?.subjectID,
+            "2567698"
+        )
+        XCTAssertEqual(
+            store.matchedRecord(mediaType: .book, subjectID: "1200840", title: "平凡的世界（全三部）")?.subjectID,
+            "3523041"
+        )
+    }
+
     func testDoneRecordCommentFallsBackToSameTitleEdition() {
         var direct = record("卡拉马佐夫兄弟", subjectID: "1856494", status: .done, media: .book, hidden: true)
         direct.comment = ""

@@ -11,6 +11,8 @@ struct BookNotesView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var query: String
+    @State private var submittedQuery: String
+    @FocusState private var searchFocused: Bool
     @State private var collapseState = BookNotesCollapseState()
     @State private var didInitializeCollapse = false
     @State private var knownGroupIDs: Set<String> = []
@@ -22,10 +24,11 @@ struct BookNotesView: View {
         self.bookTitle = bookTitle
         self.closesSheet = closesSheet
         _query = State(initialValue: initialQuery)
+        _submittedQuery = State(initialValue: initialQuery)
     }
 
     private var screenState: BookNotesScreenState {
-        BookNotesScreenState(result: result, bookTitle: bookTitle, query: query)
+        BookNotesScreenState(result: result, bookTitle: bookTitle, query: submittedQuery)
     }
 
     private var groups: [BookNoteGroup] { screenState.groups }
@@ -71,18 +74,49 @@ struct BookNotesView: View {
 
                     if !state.scopedNotes.isEmpty {
                         HStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundStyle(Theme.text3)
-                            TextField(L10n.Notes.searchPlaceholder, text: $query)
-                                .font(.appBody)
-                                .textInputAutocapitalization(.never)
-                                .disableAutocorrection(true)
+                            HStack(spacing: 8) {
+                                Image(systemName: "magnifyingglass")
+                                    .foregroundStyle(Theme.text3)
+                                TextField(L10n.Notes.searchPlaceholder, text: $query)
+                                    .font(.appBody)
+                                    .textInputAutocapitalization(.never)
+                                    .disableAutocorrection(true)
+                                    .focused($searchFocused)
+                                    .submitLabel(.search)
+                                    .onSubmit(submitSearch)
+                                if !query.isEmpty {
+                                    Button {
+                                        query = ""
+                                        submittedQuery = ""
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(Theme.text4)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(Theme.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Theme.border, lineWidth: 1))
+
+                            Button(action: submitSearch) {
+                                Text(L10n.Common.search)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Theme.goldDeep)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 40)
+                                    .background(Theme.goldSoft)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(Theme.goldBorder, lineWidth: 1)
+                                    )
+                                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 12)
-                        .frame(height: 40)
-                        .background(Theme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Theme.border, lineWidth: 1))
                         .padding(.horizontal, 16)
                     }
                 }
@@ -106,7 +140,7 @@ struct BookNotesView: View {
                         LazyVStack(spacing: 12) {
                             if state.isFlatDetail {
                                 ForEach(state.visibleNotes) { note in
-                                    BookNoteCard(note: note, showsBookHeader: false, query: query, onCopy: showCopiedToast)
+                                    BookNoteCard(note: note, showsBookHeader: false, query: submittedQuery, onCopy: showCopiedToast)
                                 }
                             } else {
                                 ForEach(state.groups) { group in
@@ -120,7 +154,7 @@ struct BookNotesView: View {
                                                 VStack(alignment: .leading, spacing: 2) {
                                                     HighlightedText(
                                                         text: group.title,
-                                                        query: query,
+                                                        query: submittedQuery,
                                                         font: .system(size: 15, weight: .semibold),
                                                         color: Theme.text,
                                                         lineLimit: 2
@@ -128,7 +162,7 @@ struct BookNotesView: View {
                                                     if !group.authors.isEmpty {
                                                         HighlightedText(
                                                             text: group.authors,
-                                                            query: query,
+                                                            query: submittedQuery,
                                                             font: .appCaption,
                                                             color: Theme.text3,
                                                             lineLimit: 1
@@ -160,7 +194,7 @@ struct BookNotesView: View {
                                         if !collapseState.isCollapsed(group.id) {
                                             VStack(spacing: 12) {
                                                 ForEach(group.notes) { note in
-                                                    BookNoteCard(note: note, showsBookHeader: false, query: query, onCopy: showCopiedToast)
+                                                    BookNoteCard(note: note, showsBookHeader: false, query: submittedQuery, onCopy: showCopiedToast)
                                                 }
                                             }
                                             .transition(.opacity)
@@ -181,6 +215,11 @@ struct BookNotesView: View {
         .task { await reload() }
         .toast(message: $toast)
         .onChange(of: query) { _, newValue in
+            if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !submittedQuery.isEmpty {
+                submittedQuery = ""
+            }
+        }
+        .onChange(of: submittedQuery) { _, newValue in
             guard bookTitle == nil, didInitializeCollapse else { return }
             let keyword = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             withAnimation(.easeInOut(duration: 0.18)) {
@@ -231,6 +270,11 @@ struct BookNotesView: View {
 
     private func showCopiedToast() {
         toast = L10n.Records.copied
+    }
+
+    private func submitSearch() {
+        searchFocused = false
+        submittedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func reload() async {

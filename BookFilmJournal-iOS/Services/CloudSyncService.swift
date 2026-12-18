@@ -201,6 +201,7 @@ private struct IOSSnapshotSidecar: Codable {
     var records: [IOSRecordFields]
     var doulistItems: [IOSDoulistItemFields]? = nil
     var planItems: [IOSPlanItemFields]? = nil
+    var bookAnnotations: Int? = nil
 }
 
 enum CloudSyncService {
@@ -478,10 +479,15 @@ enum CloudSyncService {
                     counts.summaries = dbCounts.summaries
                 }
                 if counts.bookAnnotations == 0 {
-                    counts.bookAnnotations = BookNotesService.loadCount(in: url.deletingLastPathComponent())
+                    counts.bookAnnotations = snapshotBookAnnotationCount(at: url, allowNotesFallback: true)
                 }
             } else {
                 counts = entry.isDownloaded ? (readCounts(at: url) ?? SyncCounts()) : SyncCounts()
+                if entry.isDownloaded, counts.bookAnnotations == 0 {
+                    // SQLite 快照里 book_annotations 是桌面端本机表（写出前清空），
+                    // 旧快照的数量只能从 sidecar 的 bookAnnotations 或 notes 目录读取。
+                    counts.bookAnnotations = snapshotBookAnnotationCount(at: url, allowNotesFallback: false)
+                }
             }
             let isLatest = manifest?.snapshot == name
             let profile = deviceProfiles[parsed.tag]
@@ -894,7 +900,13 @@ enum CloudSyncService {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(IOSSnapshotSidecar(records: fields, doulistItems: itemFields, planItems: planFields))
+        let noteCount = BookNotesService.loadCount(in: snapshotURL.deletingLastPathComponent())
+        let data = try encoder.encode(IOSSnapshotSidecar(
+            records: fields,
+            doulistItems: itemFields,
+            planItems: planFields,
+            bookAnnotations: noteCount
+        ))
         try data.write(to: sidecarURL(for: snapshotURL), options: .atomic)
     }
 
@@ -1057,6 +1069,24 @@ enum CloudSyncService {
 
     private static func readCounts(at url: URL) -> SyncCounts? {
         DesktopSnapshotBridge.counts(at: url)
+    }
+
+    nonisolated static func sidecarBookAnnotations(at snapshotURL: URL) -> Int {
+        let sidecar = snapshotURL.deletingLastPathComponent()
+            .appendingPathComponent(snapshotURL.lastPathComponent + ".ios.json")
+        guard let data = try? Data(contentsOf: sidecar),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let value = object["bookAnnotations"] as? NSNumber else {
+            return 0
+        }
+        return value.intValue
+    }
+
+    private static func snapshotBookAnnotationCount(at snapshotURL: URL, allowNotesFallback: Bool) -> Int {
+        let sidecar = sidecarBookAnnotations(at: snapshotURL)
+        if sidecar > 0 { return sidecar }
+        guard allowNotesFallback else { return 0 }
+        return BookNotesService.loadCount(in: snapshotURL.deletingLastPathComponent())
     }
 
     private static let fileStampFormatter: DateFormatter = {

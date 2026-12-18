@@ -439,12 +439,10 @@ final class LibraryStore {
             .comment.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !direct.isEmpty { return direct }
         guard mediaType == .book, let title else { return "" }
-        let normalized = normalizedBookTitle(title)
-        guard !normalized.isEmpty else { return "" }
         return records
             .filter {
                 !$0.isDeleted && $0.mediaType == .book && $0.status == .done
-                    && normalizedBookTitle($0.title) == normalized
+                    && bookTitleMatches($0.title, title)
                     && !$0.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
             .sorted { $0.effectiveDate > $1.effectiveDate }
@@ -489,12 +487,10 @@ final class LibraryStore {
             return direct
         }
         guard mediaType == .book, let title else { return nil }
-        let normalized = normalizedBookTitle(title)
-        guard !normalized.isEmpty else { return nil }
         return records
             .filter {
                 !$0.isDeleted && $0.mediaType == .book
-                    && normalizedBookTitle($0.title) == normalized
+                    && bookTitleMatches($0.title, title)
             }
             .sorted { lhs, rhs in
                 let lhsHidden = lhs.isHidden == true
@@ -512,11 +508,9 @@ final class LibraryStore {
             return direct
         }
         guard mediaType == .book, let title else { return nil }
-        let normalized = normalizedBookTitle(title)
-        guard !normalized.isEmpty else { return nil }
         return records.first {
             !$0.isDeleted && $0.mediaType == .book && $0.status == .done
-                && normalizedBookTitle($0.title) == normalized
+                && bookTitleMatches($0.title, title)
         }
     }
 
@@ -813,6 +807,75 @@ final class LibraryStore {
             .filter { CharacterSet.alphanumerics.contains($0) || isCJK($0) }
             .map(String.init)
             .joined()
+    }
+
+    private func bookTitleMatches(_ lhs: String, _ rhs: String) -> Bool {
+        if normalizedBookTitle(lhs) == normalizedBookTitle(rhs) { return true }
+        let leftEdition = editionlessBookTitleKey(lhs)
+        let rightEdition = editionlessBookTitleKey(rhs)
+        if !leftEdition.isEmpty, leftEdition == rightEdition { return true }
+
+        let leftBase = baseBookTitleKey(lhs)
+        let rightBase = baseBookTitleKey(rhs)
+        guard !leftBase.isEmpty, leftBase == rightBase else { return false }
+        // 只有“全集/完整版”或一侧没有冒号副标题时，才按系列基础名匹配；
+        // 两个不同的冒号分卷（如“书名：上/下”）不会互相误判。
+        return hasSeriesMarker(lhs) || hasSeriesMarker(rhs)
+            || !hasSubtitle(lhs) || !hasSubtitle(rhs)
+    }
+
+    private func editionlessBookTitleKey(_ value: String) -> String {
+        var text = removeEditionBrackets(value)
+        text = text.replacingOccurrences(of: "全集", with: "")
+        text = text.replacingOccurrences(
+            of: #"全[0-9一二三四五六七八九十百]+[册部卷]"#,
+            with: "",
+            options: .regularExpression
+        )
+        return normalizedBookTitle(text)
+    }
+
+    private func baseBookTitleKey(_ value: String) -> String {
+        var text = removeEditionBrackets(value)
+        for separator in ["：", ":"] {
+            if let range = text.range(of: separator) {
+                let head = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !head.isEmpty {
+                    text = head
+                    break
+                }
+            }
+        }
+        text = text.replacingOccurrences(of: "全集", with: "")
+        text = text.replacingOccurrences(
+            of: #"全[0-9一二三四五六七八九十百]+[册部卷]"#,
+            with: "",
+            options: .regularExpression
+        )
+        let normalized = normalizedBookTitle(text)
+        return normalized.replacingOccurrences(
+            of: #"[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ0-9]+$"#,
+            with: "",
+            options: .regularExpression
+        )
+    }
+
+    private func removeEditionBrackets(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(
+                of: #"[（(【\[].*?[）)】\]]"#,
+                with: "",
+                options: .regularExpression
+            )
+    }
+
+    private func hasSeriesMarker(_ value: String) -> Bool {
+        value.contains("全集")
+            || value.range(of: #"全[0-9一二三四五六七八九十百]+[册部卷]"#, options: .regularExpression) != nil
+    }
+
+    private func hasSubtitle(_ value: String) -> Bool {
+        value.contains("：") || value.contains(":")
     }
 
     private func isCJK(_ scalar: Unicode.Scalar) -> Bool {

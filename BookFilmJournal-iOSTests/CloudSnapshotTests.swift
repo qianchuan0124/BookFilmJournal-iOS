@@ -20,6 +20,16 @@ final class CloudSnapshotTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    func testSidecarBookAnnotationsReadsDesktopCount() throws {
+        let snapshot = directory.appendingPathComponent("douban_trace_20261218_173612_ece5_manual.db")
+        let sidecar = directory.appendingPathComponent(snapshot.lastPathComponent + ".ios.json")
+        try #"{"version":1,"records":[],"bookAnnotations":429}"#.write(
+            to: sidecar, atomically: true, encoding: .utf8)
+        XCTAssertEqual(CloudSyncService.sidecarBookAnnotations(at: snapshot), 429)
+        let missing = directory.appendingPathComponent("missing.db")
+        XCTAssertEqual(CloudSyncService.sidecarBookAnnotations(at: missing), 0)
+    }
+
     func testSQLiteSnapshotRoundTripKeepsRecordsAndLists() throws {
         let record = MediaRecord(
             mediaType: .book,

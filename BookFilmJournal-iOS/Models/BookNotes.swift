@@ -302,38 +302,85 @@ enum BookNotesService {
     }
 
     static func matches(bookTitle: String, noteTitle: String) -> Bool {
-        let book = stripTitleWrappers(bookTitle)
-        let note = stripTitleWrappers(noteTitle)
-        let target = normalizedTitle(book)
-        let candidate = normalizedTitle(note)
-        guard target.count >= 2, !candidate.isEmpty else { return target == candidate }
-        if candidate == target { return true }
-        let bookLower = book.lowercased()
-        let noteLower = note.lowercased()
-        if noteLower.hasPrefix(bookLower) {
-            return isTitleSuffix(noteLower.dropFirst(bookLower.count))
+        let expected = Set(titleVariants(noteTitle))
+        guard !expected.isEmpty else { return false }
+
+        let qualTitle = bracketQualifiers(noteTitle)
+        let qualBook = bracketQualifiers(bookTitle)
+        if !qualTitle.isEmpty, !qualBook.isEmpty, qualTitle != qualBook {
+            return false
         }
-        if bookLower.hasPrefix(noteLower) {
-            return isTitleSuffix(bookLower.dropFirst(noteLower.count))
+
+        let strictTitle = Set(titleVariants(noteTitle, includePrefix: false))
+        let strictBook = Set(titleVariants(bookTitle, includePrefix: false))
+        if !strictTitle.isDisjoint(with: strictBook) {
+            return true
         }
-        return false
+        if hasSubtitle(noteTitle) && hasSubtitle(bookTitle) {
+            return false
+        }
+        return !expected.isDisjoint(with: Set(titleVariants(bookTitle)))
     }
 
-    private static func stripTitleWrappers(_ value: String) -> String {
-        let wrappers = CharacterSet(charactersIn: "《》「」『』“”\"'")
-        return value.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: wrappers)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func titleVariants(_ title: String, includePrefix: Bool = true) -> [String] {
+        var raw = title.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+        raw = raw.trimmingCharacters(in: CharacterSet(charactersIn: "《》〈〉 "))
+        var variants: [String] = []
+
+        func add(_ value: String) {
+            let normalized = normalizedTitle(value)
+            guard normalized.count >= 2, !variants.contains(normalized) else { return }
+            variants.append(normalized)
+        }
+
+        add(raw)
+        add(raw.components(separatedBy: " / ").first ?? raw)
+        add(raw.replacingOccurrences(
+            of: #"\[[^\]]*\]|【[^】]*】|\([^)]*\)|（[^）]*）|\{[^{}]*\}"#,
+            with: "",
+            options: .regularExpression
+        ))
+        if includePrefix {
+            add(raw.replacingOccurrences(of: #"[：:].+$"#, with: "", options: .regularExpression))
+        }
+        add(raw.replacingOccurrences(of: #"\s*[-—]\s*.+$"#, with: "", options: .regularExpression))
+        add(raw.replacingOccurrences(
+            of: #"(第\s*[0-9一二三四五六七八九十]+\s*版|修订版|新版|增订版|精装版|套装|全集|全\s*\d+\s*册)$"#,
+            with: "",
+            options: .regularExpression
+        ))
+        return variants
     }
 
-    private static func isTitleSuffix(_ suffix: Substring) -> Bool {
-        let closingWrappers = CharacterSet(charactersIn: "》」』”\"'")
-        let trimmed = suffix
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: closingWrappers)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = trimmed.first else { return true }
-        return "：:（(【[·-—– ".contains(first)
+    private static func bracketQualifiers(_ title: String) -> Set<String> {
+        let text = title.components(separatedBy: " / ").first ?? title
+        let pattern = #"[（(【\[]([^）)】\]]*)[）)】\]]"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let ns = text as NSString
+        var result = Set<String>()
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            guard match.numberOfRanges > 1 else { continue }
+            let content = ns.substring(with: match.range(at: 1))
+                .replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression)
+                .lowercased()
+            guard !content.isEmpty else { continue }
+            let isVolume = content.range(of: #"第[0-9一二三四五六七八九十百]+[部册卷]|[上下中]册"#, options: .regularExpression) != nil
+            let isEdition = content.range(of: #"版|全[0-9一二三四五六七八九十]+[册部卷]|套装|全集|合集|精装|平装|典藏|插图|修订|增订|纪念|完整"#, options: .regularExpression) != nil
+            if isVolume || !isEdition {
+                if isVolume || content.count <= 6 {
+                    result.insert(content)
+                }
+            }
+        }
+        return result
+    }
+
+    private static func hasSubtitle(_ title: String) -> Bool {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "《》〈〉 "))
+            .components(separatedBy: " / ").first ?? title
+        let parts = text.split(maxSplits: 1, whereSeparator: { $0 == "：" || $0 == ":" })
+        return parts.count == 2 && !parts[1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {

@@ -590,18 +590,18 @@
 <div class="panel" id="p5">
   <h2>测试概览</h2>
   <div class="stat-row">
-    <div class="stat"><b>41</b><span>总自动化用例</span></div>
-    <div class="stat"><b>40</b><span>XCTest 单元</span></div>
+    <div class="stat"><b>44</b><span>总自动化用例</span></div>
+    <div class="stat"><b>43</b><span>XCTest 单元</span></div>
     <div class="stat"><b>1</b><span>XCUITest UI</span></div>
-    <div class="stat"><b>41/41</b><span>全部通过</span></div>
+    <div class="stat"><b>44/44</b><span>全部通过</span></div>
     <div class="stat"><b>0</b><span>失败用例</span></div>
     <div class="stat"><b>7</b><span>测试功能分组</span></div>
   </div>
-  <p class="muted small">最近验证：2026-12-15 · <code>./Scripts/run_tests.sh</code> · 40 个 XCTest + 1 个 XCUITest，7 个测试文件 / 7 个测试类覆盖 9 个功能模块。</p>
+  <p class="muted small">最近验证：2026-12-15 · <code>./Scripts/run_tests.sh</code> · 43 个 XCTest + 1 个 XCUITest，7 个测试文件 / 7 个测试类覆盖 9 个功能模块。</p>
 
   <h2>测试入口</h2>
   <div class="card">
-    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 41/41</span></p>
+    <p><span class="status auto">TEST PASS</span><span class="test-time">xcodebuild test · 44/44</span></p>
     <pre>./Scripts/run_tests.sh
 # 指定模拟器
 SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_tests.sh</pre>
@@ -844,8 +844,15 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
     </div>
   </div>
 
-    <div class="group-h"><span class="dot-badge" style="background:#2ea043"></span><span>SQLite 云快照</span><span class="group-count">1 项</span></div>
+    <div class="group-h"><span class="dot-badge" style="background:#2ea043"></span><span>SQLite 云快照</span><span class="group-count">2 项</span></div>
     <div class="group-desc">验证桌面兼容 SQLite 快照写入、文件生成和读取回环；不依赖用户真实同步目录。</div>
+
+    <div class="rel-card issue-card" id="test-sidecar-book-annotations">
+      <div class="rel-title">侧车笔记数量读取</div>
+      <div class="rel-body">从桌面端兼容 sidecar 读取 bookAnnotations，缺文件时安全回退 0。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testSidecarBookAnnotationsReadsDesktopCount</code></p></div>
+      <span class="status auto">XCTest · 云快照</span><span class="test-time">加入 2026-12-17</span>
+    </div>
 
     <div class="rel-card issue-card" id="test-cloud-snapshot-roundtrip">
       <div class="rel-title">SQLite 快照回环</div>
@@ -861,7 +868,7 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="test-time">加入 2026-12-11</span>
     </div>
 
-    <div class="group-h"><span class="dot-badge" style="background:#3fb950"></span><span>Top250 榜单缓存</span><span class="group-count">4 项</span></div>
+    <div class="group-h"><span class="dot-badge" style="background:#3fb950"></span><span>Top250 榜单缓存</span><span class="group-count">5 项</span></div>
 
     <div class="rel-card issue-card" id="test-top250-cache-items">
       <div class="rel-title">Top250 条目缓存</div>
@@ -889,6 +896,13 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <div class="rel-body">书籍 Top250 条目按同书名匹配记录，避免不同豆瓣版本导致已读标签丢失。</div>
       <div class="case-detail"><p><b>用例</b>：<code>testMatchedRecordFallsBackToSameBookTitle</code></p></div>
       <span class="status auto">XCTest · Top250 缓存</span><span class="test-time">加入 2026-12-16</span>
+    </div>
+
+    <div class="rel-card issue-card" id="test-top250-edition-normalize">
+      <div class="rel-title">Top250 版本标题归一化</div>
+      <div class="rel-body">去除括号版本、冒号副标题和全集标记后匹配，三体/平凡的世界正确显示已读。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testMatchedRecordNormalizesEditionSubtitles</code></p></div>
+      <span class="status auto">XCTest · Top250 缓存</span><span class="test-time">加入 2026-12-17</span>
     </div>
 
     <div class="group-h"><span class="dot-badge" style="background:#d2a8ff"></span><span>报告渲染与分享</span><span class="group-count">8 项</span></div>
@@ -976,6 +990,13 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
     <div class="group-h"><span class="dot-badge" style="background:#f0883e"></span><span>UI 自动化</span><span class="group-count">1 项</span></div>
     <div class="group-desc">在模拟器中启动带固定计划夹具的 App，真实执行长按拖拽并校验卡片位置。</div>
 
+    <div class="rel-card issue-card" id="test-notes-volume-match">
+      <div class="rel-title">分册笔记不串书</div>
+      <div class="rel-body">宏观/微观分册、上下册、不同版本括注等规则与桌面端一致，不同分册不互相引用。</div>
+      <div class="case-detail"><p><b>用例</b>：<code>testSubtitleVolumesDoNotCrossMatch</code></p></div>
+      <span class="status auto">XCTest · 笔记匹配</span><span class="test-time">加入 2026-12-18</span>
+    </div>
+
     <div class="rel-card issue-card" id="test-ui-plan-drag">
       <div class="rel-title">计划拖拽排序</div>
       <div class="rel-body">通过固定计划夹具真实执行长按拖拽，并校验卡片 frame 顺序。</div>
@@ -990,7 +1011,7 @@ SIMULATOR_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro' ./Scripts/run_
       <span class="test-time">加入 2026-12-11</span>
     </div>
 
-    <div class="group-h"><span class="dot-badge" style="background:#9d7ed8"></span><span>读书笔记同步</span><span class="group-count">8 项</span></div>
+    <div class="group-h"><span class="dot-badge" style="background:#9d7ed8"></span><span>读书笔记同步</span><span class="group-count">9 项</span></div>
     <div class="group-desc">读取桌面端 notes/book_notes_*.json，只做只读合并展示；不写回云端，不把笔记塞进 SQLite 快照。</div>
 
     <div class="rel-card issue-card" id="test-book-notes-merge">

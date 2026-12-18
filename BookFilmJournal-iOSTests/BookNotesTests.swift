@@ -70,6 +70,17 @@ final class BookNotesTests: XCTestCase {
         XCTAssertFalse(BookNotesService.matches(bookTitle: "证券分析入门", noteTitle: "证券分析"))
     }
 
+    func testSubtitleVolumesDoNotCrossMatch() {
+        let macro = "经济学原理（第7版）：宏观经济学分册"
+        let micro = "经济学原理（第7版）：微观经济学分册"
+        XCTAssertFalse(BookNotesService.matches(bookTitle: macro, noteTitle: micro))
+        XCTAssertFalse(BookNotesService.matches(bookTitle: micro, noteTitle: macro))
+        XCTAssertFalse(BookNotesService.matches(bookTitle: "经济学原理（宏观）", noteTitle: "经济学原理（微观）"))
+        XCTAssertFalse(BookNotesService.matches(bookTitle: "明朝那些事儿（第1部）", noteTitle: "明朝那些事儿（第2部）"))
+        XCTAssertTrue(BookNotesService.matches(bookTitle: "叫魂", noteTitle: "叫魂：1768年中国妖术大恐慌"))
+        XCTAssertTrue(BookNotesService.matches(bookTitle: "经济学原理（第7版）：宏观经济学分册", noteTitle: "经济学原理（第8版）：宏观经济学分册"))
+    }
+
     func testHasNotesMatchesUniqueNoteTitles() {
         let titles = ["《证券分析》：原书第6版", "雪国"]
         XCTAssertTrue(BookNotesService.hasNotes(bookTitle: "证券分析", noteTitles: titles))
