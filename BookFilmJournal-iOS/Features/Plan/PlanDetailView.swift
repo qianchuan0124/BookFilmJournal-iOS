@@ -164,7 +164,7 @@ struct PlanDetailView: View {
             }
         }
         .fullScreenCover(item: $exportPreview) { preview in
-            PlanExportPreviewView(url: preview.url, dark: preview.dark)
+            PlanExportPreviewView(url: preview.url, dark: preview.dark, backLabel: preview.backLabel)
         }
         .overlay {
             if isExporting {

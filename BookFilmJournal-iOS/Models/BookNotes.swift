@@ -301,6 +301,18 @@ enum BookNotesService {
         return noteTitles.contains { matches(bookTitle: bookTitle, noteTitle: $0) }
     }
 
+    static func noteCount(bookTitle: String, noteCountsByTitle: [String: Int]) -> Int {
+        let target = normalizedTitle(bookTitle)
+        guard !target.isEmpty, !noteCountsByTitle.isEmpty else { return 0 }
+        var total = 0
+        for (noteTitle, count) in noteCountsByTitle where count > 0 {
+            if matches(bookTitle: bookTitle, noteTitle: noteTitle) {
+                total += count
+            }
+        }
+        return total
+    }
+
     static func matches(bookTitle: String, noteTitle: String) -> Bool {
         let expected = Set(titleVariants(noteTitle))
         guard !expected.isEmpty else { return false }

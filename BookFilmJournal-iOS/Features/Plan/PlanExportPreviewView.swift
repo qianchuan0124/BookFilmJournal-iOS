@@ -7,11 +7,13 @@ struct PlanExportPreview: Identifiable {
     let id = UUID()
     let url: URL
     let dark: Bool
+    var backLabel: String = L10n.Plan.planLabel
 }
 
 struct PlanExportPreviewView: View {
     let url: URL
     let dark: Bool
+    var backLabel: String = L10n.Plan.planLabel
 
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
@@ -22,12 +24,14 @@ struct PlanExportPreviewView: View {
     private var textColor: Color { dark ? Theme.reportText : Theme.reportLightText }
     private var goldColor: Color { dark ? Theme.reportGold : Theme.reportLightGold }
     private var mutedColor: Color { dark ? Theme.reportMuted : Theme.reportLightMuted }
+    private var previewBackdrop: Color { dark ? Color(hex: 0x080A0E) : Color(hex: 0xE6DFD2) }
+    private var previewFrameBorder: Color { dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08) }
 
     var body: some View {
         VStack(spacing: 0) {
             NavHeader(
                 title: "",
-                backLabel: L10n.Plan.planLabel,
+                backLabel: backLabel,
                 trailing: AnyView(
                     Button {
                         prepareShare()
@@ -54,10 +58,17 @@ struct PlanExportPreviewView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxWidth: .infinity)
-                        .background(background)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(previewFrameBorder, lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(dark ? 0.45 : 0.14), radius: 16, y: 6)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 20)
                 }
                 .scrollIndicators(.hidden)
-                .background(background)
+                .background(previewBackdrop)
             } else {
                 VStack(spacing: 10) {
                     ProgressView().tint(goldColor)

@@ -688,10 +688,11 @@ struct PosterCover: View {
 struct PosterCardView: View, Equatable {
     let record: MediaRecord
     var isTop250: Bool = false
+    var noteCount: Int = 0
     var onTap: () -> Void
 
     static func == (lhs: PosterCardView, rhs: PosterCardView) -> Bool {
-        lhs.record == rhs.record && lhs.isTop250 == rhs.isTop250
+        lhs.record == rhs.record && lhs.isTop250 == rhs.isTop250 && lhs.noteCount == rhs.noteCount
     }
 
     var body: some View {
@@ -702,6 +703,16 @@ struct PosterCardView: View, Equatable {
                     if isTop250 {
                         Top250Badge()
                             .padding(6)
+                    }
+                    if noteCount > 0 {
+                        VStack {
+                            Spacer()
+                            HStack {
+                                NoteCountBadge(count: noteCount)
+                                Spacer()
+                            }
+                        }
+                        .padding(6)
                     }
                 }
             }
@@ -730,5 +741,29 @@ struct PosterCardView: View, Equatable {
 
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct NoteCountBadge: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "pencil.line")
+                .font(.system(size: 8, weight: .semibold))
+            Text("\(count) 条")
+                .font(.system(size: 8.5, weight: .bold))
+                .monospacedDigit()
+        }
+        .foregroundStyle(Color(hex: 0x8C6200))
+        .padding(.horizontal, 4.5)
+        .padding(.vertical, 1.5)
+        .background(Color(hex: 0xFFFAF0).opacity(0.92))
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .stroke(Color(hex: 0xB8860B).opacity(0.35), lineWidth: 0.75)
+        )
+        .shadow(color: .black.opacity(0.14), radius: 2.5, y: 1)
     }
 }

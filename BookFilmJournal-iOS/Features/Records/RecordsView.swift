@@ -8,7 +8,7 @@ struct RecordsView: View {
     @State private var searchText = ""
     @State private var selectedYearID = "all"
     @State private var noteFilter: BookNoteFilter = .all
-    @State private var noteTitles: [String] = []
+    @State private var noteCountsByTitle: [String: Int] = [:]
     @State private var jumpTarget: String?
     @State private var locateTarget: String?
     @State private var detailRecord: MediaRecord?
@@ -40,8 +40,9 @@ struct RecordsView: View {
     private func filteredRecords(media itemMedia: MediaType, status itemStatus: RecordStatus) -> [MediaRecord] {
         let base = store.filteredRecords(media: itemMedia, status: itemStatus, year: year, query: searchText)
         guard itemMedia == .book, noteFilter != .all else { return base }
+        let titles = Array(noteCountsByTitle.keys)
         return base.filter { record in
-            let has = BookNotesService.hasNotes(bookTitle: record.title, noteTitles: noteTitles)
+            let has = BookNotesService.hasNotes(bookTitle: record.title, noteTitles: titles)
             return noteFilter == .withNotes ? has : !has
         }
     }
@@ -107,11 +108,14 @@ struct RecordsView: View {
     private func loadNoteTitles() async {
         do {
             let loaded = try await BookNotesService.load()
-            let uniqueTitles = Array(Set(loaded.notes.map(\.title)))
-            noteTitles = uniqueTitles
+            var counts: [String: Int] = [:]
+            for note in loaded.notes {
+                counts[note.title, default: 0] += 1
+            }
+            noteCountsByTitle = counts
         } catch {
             // 同步目录未配置或读取失败时保持空列表，不影响正常浏览记录。
-            noteTitles = []
+            noteCountsByTitle = [:]
         }
     }
 
@@ -221,6 +225,7 @@ struct RecordsView: View {
             itemGroups: itemGroups,
             itemMedia: itemMedia,
             itemStatus: itemStatus,
+            noteCountsByTitle: itemMedia == .book ? noteCountsByTitle : [:],
             isActive: isActive,
             jumpTarget: $jumpTarget,
             locateTarget: $locateTarget,
@@ -290,6 +295,7 @@ private struct RecordsScrollContainer: View {
     let itemGroups: [(date: Date, title: String, items: [MediaRecord])]
     let itemMedia: MediaType
     let itemStatus: RecordStatus
+    let noteCountsByTitle: [String: Int]
     let isActive: Bool
     @Binding var jumpTarget: String?
     @Binding var locateTarget: String?
@@ -343,6 +349,7 @@ private struct RecordsScrollContainer: View {
                                         PosterCardView(
                                             record: record,
                                             isTop250: top250.isTop250(media: record.mediaType, subjectID: record.subjectID),
+                                            noteCount: itemMedia == .book ? BookNotesService.noteCount(bookTitle: record.title, noteCountsByTitle: noteCountsByTitle) : 0,
                                             onTap: { onTap(record) }
                                         )
                                         .equatable()

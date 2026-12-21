@@ -1657,6 +1657,8 @@ enum L10n {
         static let emptyTitle = L10nCore.string("notes_emptyTitle")
         /// 桌面端同步
         static let entryHint = L10nCore.string("notes_entryHint")
+        /// 生成笔记图片失败
+        static let exportFailed = L10nCore.string("notes_exportFailed")
         /// 有 %@ 个笔记文件无法读取，已跳过。
         static func invalidFilesWarning(_ p1: Any) -> String {
             L10nCore.string("notes_invalidFilesWarning", String(describing: p1))
@@ -1679,6 +1681,10 @@ enum L10n {
         static let noResultTitle = L10nCore.string("notes_noResultTitle")
         /// 搜索书名、作者或内容
         static let searchPlaceholder = L10nCore.string("notes_searchPlaceholder")
+        /// 分享整本笔记
+        static let shareBook = L10nCore.string("notes_shareBook")
+        /// 分享笔记
+        static let shareNote = L10nCore.string("notes_shareNote")
         /// 桌面快照显示 %@ 条笔记；桌面端生成或恢复快照时会自动写入 notes JSON，请确认桌面端已升级并重新同步。
         static func snapshotOnlyDetail(_ p1: Any) -> String {
             L10nCore.string("notes_snapshotOnlyDetail", String(describing: p1))
@@ -1689,7 +1695,7 @@ enum L10n {
         static let sourceAppleBooks = L10nCore.string("notes_sourceAppleBooks")
         /// Kindle
         static let sourceKindle = L10nCore.string("notes_sourceKindle")
-        /// 未知来源
+        /// 本地标记
         static let sourceUnknown = L10nCore.string("notes_sourceUnknown")
         /// %@ 条笔记 · 来自桌面端同步
         static func subtitle(_ p1: Any) -> String {

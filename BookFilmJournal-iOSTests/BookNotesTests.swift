@@ -196,4 +196,15 @@ final class BookNotesTests: XCTestCase {
         let notes = BookNotesService.merge(payloads: [["notes": [older, newer]], ["notes": []]])
         XCTAssertEqual(notes.map(\.sourceID), ["new", "old"])
     }
+
+    func testNoteCountMatchesNormalizedBookTitles() {
+        let counts = [
+            "《卡拉马佐夫兄弟》": 7,
+            "卡拉马佐夫兄弟（上）": 5,
+            "悉达多": 3,
+        ]
+        XCTAssertEqual(BookNotesService.noteCount(bookTitle: "卡拉马佐夫兄弟", noteCountsByTitle: counts), 12)
+        XCTAssertEqual(BookNotesService.noteCount(bookTitle: "悉达多", noteCountsByTitle: counts), 3)
+        XCTAssertEqual(BookNotesService.noteCount(bookTitle: "长安的荔枝", noteCountsByTitle: counts), 0)
+    }
 }

@@ -4,6 +4,9 @@ import UIKit
 #endif
 
 struct BookNotesView: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
+
     private let initialQuery: String
     private let bookTitle: String?
     private let closesSheet: Bool
@@ -16,6 +19,8 @@ struct BookNotesView: View {
     @State private var collapseState = BookNotesCollapseState()
     @State private var didInitializeCollapse = false
     @State private var knownGroupIDs: Set<String> = []
+    @State private var exportPreview: PlanExportPreview?
+    @State private var isExporting = false
     @State private var toast: String?
     @State private var loadSequence = 0
 
@@ -45,14 +50,32 @@ struct BookNotesView: View {
                     backLabel: closesSheet ? L10n.Common.close : nil,
                     leftIcon: closesSheet ? nil : "chevron.left",
                     trailing: AnyView(
-                    Button {
-                        Task { await reload() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 17, weight: .regular))
-                    }
-                        .tint(Theme.gold)
-                        .buttonStyle(.borderless)
+                        HStack(spacing: 14) {
+                            if bookTitle != nil, !state.visibleNotes.isEmpty {
+                                Button {
+                                    let authors = state.visibleNotes.first(where: { !$0.authors.isEmpty })?.authors ?? ""
+                                    exportBook(
+                                        title: bookTitle ?? state.visibleNotes[0].title,
+                                        authors: authors,
+                                        notes: state.visibleNotes
+                                    )
+                                } label: {
+                                    Image(systemName: "square.and.arrow.up")
+                                        .font(.system(size: 16, weight: .regular))
+                                }
+                                .tint(Theme.gold)
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(L10n.Notes.shareBook)
+                            }
+                            Button {
+                                Task { await reload() }
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 17, weight: .regular))
+                            }
+                            .tint(Theme.gold)
+                            .buttonStyle(.borderless)
+                        }
                     )
                 )
             }
@@ -140,61 +163,88 @@ struct BookNotesView: View {
                         LazyVStack(spacing: 12) {
                             if state.isFlatDetail {
                                 ForEach(state.visibleNotes) { note in
-                                    BookNoteCard(note: note, showsBookHeader: false, query: submittedQuery, onCopy: showCopiedToast)
+                                    BookNoteCard(
+                                        note: note,
+                                        showsBookHeader: false,
+                                        query: submittedQuery,
+                                        onCopy: showCopiedToast,
+                                        onShare: { exportSingle(note) }
+                                    )
                                 }
                             } else {
                                 ForEach(state.groups) { group in
                                     VStack(spacing: 7) {
-                                        Button {
-                                            withAnimation(.easeInOut(duration: 0.18)) {
-                                                collapseState.toggle(group.id)
-                                            }
-                                        } label: {
-                                            HStack(spacing: 9) {
-                                                VStack(alignment: .leading, spacing: 2) {
-                                                    HighlightedText(
-                                                        text: group.title,
-                                                        query: submittedQuery,
-                                                        font: .system(size: 15, weight: .semibold),
-                                                        color: Theme.text,
-                                                        lineLimit: 2
-                                                    )
-                                                    if !group.authors.isEmpty {
-                                                        HighlightedText(
-                                                            text: group.authors,
-                                                            query: submittedQuery,
-                                                            font: .appCaption,
-                                                            color: Theme.text3,
-                                                            lineLimit: 1
-                                                        )
-                                                    }
+                                        HStack(spacing: 8) {
+                                            Button {
+                                                withAnimation(.easeInOut(duration: 0.18)) {
+                                                    collapseState.toggle(group.id)
                                                 }
-                                                Spacer(minLength: 0)
-                                                Text("\(group.notes.count)")
-                                                    .font(.system(size: 11, weight: .semibold))
-                                                    .foregroundStyle(Theme.goldDeep)
-                                                    .padding(.horizontal, 7)
-                                                    .padding(.vertical, 2)
-                                                    .background(Theme.goldSoft)
-                                                    .clipShape(Capsule())
-                                                Image(systemName: "chevron.down")
-                                                    .font(.system(size: 12, weight: .semibold))
-                                                    .foregroundStyle(Theme.text3)
-                                                    .rotationEffect(.degrees(collapseState.isCollapsed(group.id) ? -90 : 0))
-                                                    .animation(.easeInOut(duration: 0.18), value: collapseState)
+                                            } label: {
+                                                HStack(spacing: 9) {
+                                                    VStack(alignment: .leading, spacing: 2) {
+                                                        HighlightedText(
+                                                            text: group.title,
+                                                            query: submittedQuery,
+                                                            font: .system(size: 15, weight: .semibold),
+                                                            color: Theme.text,
+                                                            lineLimit: 2
+                                                        )
+                                                        if !group.authors.isEmpty {
+                                                            HighlightedText(
+                                                                text: group.authors,
+                                                                query: submittedQuery,
+                                                                font: .appCaption,
+                                                                color: Theme.text3,
+                                                                lineLimit: 1
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(minLength: 0)
+                                                    Text("\(group.notes.count)")
+                                                        .font(.system(size: 11, weight: .semibold))
+                                                        .foregroundStyle(Theme.goldDeep)
+                                                        .padding(.horizontal, 7)
+                                                        .padding(.vertical, 2)
+                                                        .background(Theme.goldSoft)
+                                                        .clipShape(Capsule())
+                                                    Image(systemName: "chevron.down")
+                                                        .font(.system(size: 12, weight: .semibold))
+                                                        .foregroundStyle(Theme.text3)
+                                                        .rotationEffect(.degrees(collapseState.isCollapsed(group.id) ? -90 : 0))
+                                                        .animation(.easeInOut(duration: 0.18), value: collapseState)
+                                                }
+                                                .contentShape(Rectangle())
                                             }
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 10)
-                                            .background(Theme.surface)
-                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border, lineWidth: 1))
+                                            .buttonStyle(.plain)
+
+                                            Button {
+                                                exportBook(title: group.title, authors: group.authors, notes: group.notes)
+                                            } label: {
+                                                Image(systemName: "square.and.arrow.up")
+                                                    .font(.system(size: 14, weight: .semibold))
+                                                    .foregroundStyle(Theme.goldDeep)
+                                                    .frame(width: 28, height: 28)
+                                                    .contentShape(Rectangle())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel(L10n.Notes.shareBook)
                                         }
-                                        .buttonStyle(.plain)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 10)
+                                        .background(Theme.surface)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.border, lineWidth: 1))
 
                                         if !collapseState.isCollapsed(group.id) {
                                             VStack(spacing: 12) {
                                                 ForEach(group.notes) { note in
-                                                    BookNoteCard(note: note, showsBookHeader: false, query: submittedQuery, onCopy: showCopiedToast)
+                                                    BookNoteCard(
+                                                        note: note,
+                                                        showsBookHeader: false,
+                                                        query: submittedQuery,
+                                                        onCopy: showCopiedToast,
+                                                        onShare: { exportSingle(note) }
+                                                    )
                                                 }
                                             }
                                             .transition(.opacity)
@@ -227,6 +277,28 @@ struct BookNotesView: View {
                     collapseState = .allCollapsed(groups.map(\.id))
                 } else {
                     collapseState.expandAll()
+                }
+            }
+        }
+        .fullScreenCover(item: $exportPreview) { preview in
+            PlanExportPreviewView(url: preview.url, dark: preview.dark, backLabel: preview.backLabel)
+        }
+        .overlay {
+            if isExporting {
+                ZStack {
+                    Color.black.opacity(0.16)
+                        .ignoresSafeArea()
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .tint(Theme.gold)
+                        Text(L10n.Plan.exporting)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
                 }
             }
         }
@@ -277,6 +349,42 @@ struct BookNotesView: View {
         submittedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private func exportSingle(_ note: BookNote) {
+        guard !isExporting else { return }
+        isExporting = true
+        let dark = colorScheme == .dark
+        Task { @MainActor in
+            let url = await BookNotesExportService.makeSingleNotePNG(note: note, dark: dark)
+            isExporting = false
+            guard let url else {
+                toast = L10n.Notes.exportFailed
+                return
+            }
+            exportPreview = PlanExportPreview(url: url, dark: dark, backLabel: L10n.Notes.title)
+        }
+    }
+
+    private func exportBook(title: String, authors: String, notes: [BookNote]) {
+        guard !isExporting, !notes.isEmpty else { return }
+        isExporting = true
+        let dark = colorScheme == .dark
+        Task { @MainActor in
+            let url = await BookNotesExportService.makeBookNotesPNG(
+                title: title,
+                authors: authors,
+                notes: notes,
+                dark: dark,
+                library: store
+            )
+            isExporting = false
+            guard let url else {
+                toast = L10n.Notes.exportFailed
+                return
+            }
+            exportPreview = PlanExportPreview(url: url, dark: dark, backLabel: L10n.Notes.title)
+        }
+    }
+
     private func reload() async {
         loadSequence += 1
         let sequence = loadSequence
@@ -318,6 +426,7 @@ private struct BookNoteCard: View {
     var showsBookHeader = true
     var query = ""
     var onCopy: () -> Void = {}
+    var onShare: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -385,6 +494,17 @@ private struct BookNoteCard: View {
                 TagView(text: note.source.label, style: .neutral)
                 TagView(text: note.kindLabel, style: .gold)
                 Spacer(minLength: 0)
+                if let onShare {
+                    Button(action: onShare) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.text3)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Notes.shareNote)
+                }
             }
         }
         .padding(13)

@@ -849,7 +849,7 @@
 "notes_unknownBook" = "未命名书籍";
 "notes_sourceAppleBooks" = "Apple Books";
 "notes_sourceKindle" = "Kindle";
-"notes_sourceUnknown" = "未知来源";
+"notes_sourceUnknown" = "本地标记";
 "notes_kindHighlight" = "划线";
 "notes_kindNote" = "笔记";
 "notes_kindBookmark" = "书签";
@@ -872,6 +872,9 @@
 "records_doubanTop250" = "豆瓣 Top250";
 "records_top250Rank" = "第 %@ 名";
 "notes_count" = "%@ 条笔记";
+"notes_shareNote" = "分享笔记";
+"notes_shareBook" = "分享整本笔记";
+"notes_exportFailed" = "生成笔记图片失败";
 "records_top250MovieTitle" = "影视 Top250";
 "records_top250BookTitle" = "图书 Top250";
 "records_top250Hint" = "豆瓣 Top250 榜单每 7 天自动更新；点击「豆瓣链接」跳转豆瓣 App。";
