@@ -5,6 +5,7 @@ import UIKit
 
 struct BookNotesView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Top250Store.self) private var top250
     @Environment(\.colorScheme) private var colorScheme
 
     private let initialQuery: String
@@ -168,7 +169,7 @@ struct BookNotesView: View {
                                         showsBookHeader: false,
                                         query: submittedQuery,
                                         onCopy: showCopiedToast,
-                                        onShare: { exportSingle(note) }
+                                        onShare: { exportSingle(note, title: bookTitle) }
                                     )
                                 }
                             } else {
@@ -243,7 +244,7 @@ struct BookNotesView: View {
                                                         showsBookHeader: false,
                                                         query: submittedQuery,
                                                         onCopy: showCopiedToast,
-                                                        onShare: { exportSingle(note) }
+                                                        onShare: { exportSingle(note, title: group.title) }
                                                     )
                                                 }
                                             }
@@ -349,12 +350,18 @@ struct BookNotesView: View {
         submittedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func exportSingle(_ note: BookNote) {
+    private func exportSingle(_ note: BookNote, title: String? = nil) {
         guard !isExporting else { return }
         isExporting = true
         let dark = colorScheme == .dark
         Task { @MainActor in
-            let url = await BookNotesExportService.makeSingleNotePNG(note: note, dark: dark)
+            let url = await BookNotesExportService.makeSingleNotePNG(
+                note: note,
+                title: title,
+                dark: dark,
+                library: store,
+                top250: top250
+            )
             isExporting = false
             guard let url else {
                 toast = L10n.Notes.exportFailed
@@ -374,7 +381,8 @@ struct BookNotesView: View {
                 authors: authors,
                 notes: notes,
                 dark: dark,
-                library: store
+                library: store,
+                top250: top250
             )
             isExporting = false
             guard let url else {

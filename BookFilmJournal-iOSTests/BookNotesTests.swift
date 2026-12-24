@@ -207,4 +207,12 @@ final class BookNotesTests: XCTestCase {
         XCTAssertEqual(BookNotesService.noteCount(bookTitle: "悉达多", noteCountsByTitle: counts), 3)
         XCTAssertEqual(BookNotesService.noteCount(bookTitle: "长安的荔枝", noteCountsByTitle: counts), 0)
     }
+
+    func testSanitizedAuthorsFiltersPlaceholders() {
+        XCTAssertEqual(BookNotesService.sanitizedAuthors("UnknowAuthor"), "")
+        XCTAssertEqual(BookNotesService.sanitizedAuthors("Unknown Author"), "")
+        XCTAssertEqual(BookNotesService.sanitizedAuthors("unknown_author"), "")
+        XCTAssertEqual(BookNotesService.sanitizedAuthors("未知作者"), "")
+        XCTAssertEqual(BookNotesService.sanitizedAuthors("[美] 阿尔弗雷德·金赛"), "[美] 阿尔弗雷德·金赛")
+    }
 }

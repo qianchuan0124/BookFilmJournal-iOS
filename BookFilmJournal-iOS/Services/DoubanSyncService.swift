@@ -82,7 +82,7 @@ enum DoubanSyncError: LocalizedError {
 
 @MainActor
 enum DoubanSyncService {
-    private struct RemoteRecord {
+    struct RemoteRecord {
         var media: MediaType
         var status: RecordStatus
         var subjectID: String
@@ -862,27 +862,53 @@ enum DoubanSyncService {
         return nil
     }
 
-    private static func merge(remote: [RemoteRecord], mode: DoubanSyncMode, scopes: [DoubanSyncScope], store: LibraryStore) -> DoubanSyncResult {
+    private static func recordPriority(_ record: MediaRecord) -> Int {
+        if !record.isDeleted && record.isHidden != true { return 3 }
+        if !record.isDeleted && record.isHidden == true { return 2 }
+        if record.deleteSource == .sync { return 1 }
+        return 0
+    }
+
+    @discardableResult
+    static func merge(remote: [RemoteRecord], mode: DoubanSyncMode, scopes: [DoubanSyncScope], store: LibraryStore) -> DoubanSyncResult {
         var result = DoubanSyncResult()
         var existingMap: [String: Int] = [:]
         for (index, record) in store.records.enumerated() {
-            existingMap[key(record.mediaType, record.subjectID, record.status)] = index
+            let recordKey = key(record.mediaType, record.subjectID, record.status)
+            if let currentIndex = existingMap[recordKey],
+               recordPriority(store.records[currentIndex]) >= recordPriority(record) {
+                continue
+            }
+            existingMap[recordKey] = index
         }
+        var remoteDoneIDsByMedia: [MediaType: Set<String>] = [:]
         for item in remote {
+            if item.status == .done {
+                remoteDoneIDsByMedia[item.media, default: []].insert(item.subjectID)
+            }
             if store.isIgnored(media: item.media, subjectID: item.subjectID) { continue }
             if store.isPurged(media: item.media, subjectID: item.subjectID, status: item.status) { continue }
             let itemKey = key(item.media, item.subjectID, item.status)
             if let index = existingMap[itemKey] {
                 var existing = store.records[index]
+                let wasHidden = existing.isHidden == true
                 if existing.isDeleted {
                     guard existing.deleteSource == .sync else { continue }
                     existing.deletedAt = nil
                     existing.deleteSource = nil
                 }
+                if wasHidden {
+                    existing.isHidden = nil
+                }
                 if mode == .incrementalAdd {
+                    var touched = wasHidden
                     if existing.localCover != true, let cover = item.coverURL, !cover.isEmpty {
                         existing.coverURL = cover
+                        touched = true
+                    }
+                    if touched {
                         store.records[index] = existing
+                        if wasHidden { result.updated += 1 }
                     }
                     continue
                 }
@@ -932,6 +958,24 @@ enum DoubanSyncService {
                 store.records.append(record)
                 existingMap[itemKey] = store.records.count - 1
                 result.added += 1
+            }
+        }
+
+        // 豆瓣上已进入「已看/已读」的条目，无条件清理本地遗留的「想看/想读」记录，
+        // 避免在增量同步、未勾选想看、或条目同时存在于豆列/计划时仍停留在想看列表。
+        if !remoteDoneIDsByMedia.isEmpty {
+            for index in store.records.indices {
+                var record = store.records[index]
+                guard record.status == .wish,
+                      !record.isDeleted,
+                      record.isHidden != true,
+                      remoteDoneIDsByMedia[record.mediaType]?.contains(record.subjectID) == true else {
+                    continue
+                }
+                record.deletedAt = Date()
+                record.deleteSource = .sync
+                store.records[index] = record
+                result.removed += 1
             }
         }
 

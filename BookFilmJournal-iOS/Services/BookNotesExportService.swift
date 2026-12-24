@@ -5,16 +5,97 @@ import UIKit
 
 @MainActor
 enum BookNotesExportService {
+    struct BookShareInfo: Equatable {
+        var authors: String = ""
+        var intro: String = ""
+        var myRating: Int = 0
+        var doubanRating: Double = 0
+        var top250Rank: Int = 0
+
+        var subtitle: String {
+            let cleanAuthor = BookNotesService.sanitizedAuthors(authors)
+            let cleanIntro = BookNotesExportService.sanitizedBookIntro(intro)
+            if !cleanAuthor.isEmpty && !cleanIntro.isEmpty {
+                return cleanIntro.contains(cleanAuthor) ? cleanIntro : "\(cleanAuthor) · \(cleanIntro)"
+            }
+            return cleanAuthor.isEmpty ? cleanIntro : cleanAuthor
+        }
+    }
+
+    static func sanitizedBookIntro(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let parts = trimmed
+            .split(separator: "/")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !isPriceSegment($0) }
+        return parts.joined(separator: " / ")
+    }
+
+    private static func isPriceSegment(_ segment: String) -> Bool {
+        let patterns = [
+            #"^(?:定价\s*[:：]?\s*)?(?:CNY|RMB|USD|HKD|TWD|NTD|NT\$|HK\$|US\$|GBP|EUR|JPY|¥|￥|\$|£|€)\s*\d+(?:\.\d+)?(?:\s*元)?$"#,
+            #"^(?:定价\s*[:：]?\s*)?\d+(?:\.\d+)?\s*(?:元|块|圆|CNY|RMB|USD|HKD|TWD|港币|台币|美元|日元|欧元|英镑)$"#,
+            #"^定价\s*[:：]?\s*\d+(?:\.\d+)?$"#,
+            #"^\d{1,3}\.\d{1,2}$"#,
+        ]
+        let range = NSRange(segment.startIndex..., in: segment)
+        for pattern in patterns {
+            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+               regex.firstMatch(in: segment, range: range) != nil {
+                return true
+            }
+        }
+        return false
+    }
+
+    static func shareInfo(
+        title: String,
+        authors: String,
+        library: LibraryStore? = nil,
+        top250: Top250Store? = nil
+    ) -> (info: BookShareInfo, record: MediaRecord?) {
+        var info = BookShareInfo(authors: authors.trimmingCharacters(in: .whitespacesAndNewlines))
+        let matched = library?.matchedRecord(mediaType: .book, subjectID: "", title: title)
+        if let matched {
+            info.intro = matched.intro.trimmingCharacters(in: .whitespacesAndNewlines)
+            info.myRating = max(0, min(5, matched.rating))
+            info.doubanRating = matched.communityRating
+            let sid = matched.subjectID.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let top250, !sid.isEmpty {
+                info.top250Rank = top250.rank(media: .book, subjectID: sid)
+                if info.doubanRating <= 0 {
+                    info.doubanRating = top250.items(media: .book).first(where: { $0.subjectID == sid })?.rating ?? 0
+                }
+            }
+        }
+        return (info, matched)
+    }
+
     static func makeSingleNotePNG(
         note: BookNote,
-        dark: Bool
+        title: String? = nil,
+        dark: Bool,
+        library: LibraryStore? = nil,
+        top250: Top250Store? = nil
     ) async -> URL? {
         #if canImport(UIKit)
-        let canvas = SingleNoteExportCanvas(note: note, dark: dark)
+        let resolvedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayTitle = (resolvedTitle?.isEmpty == false) ? resolvedTitle! : note.title
+        let resolved = shareInfo(title: displayTitle, authors: note.authors, library: library, top250: top250)
+        let coverImage = await loadCover(for: resolved.record)
+        let canvas = SingleNoteExportCanvas(
+            title: displayTitle,
+            note: note,
+            bookInfo: resolved.info,
+            cover: coverImage,
+            art: resolved.record?.art ?? .bookCream,
+            dark: dark
+        )
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = 2
         guard let image = renderer.uiImage, let data = image.pngData() else { return nil }
-        return writePNG(data: data, rawName: "\(note.title)-读书笔记")
+        return writePNG(data: data, rawName: "\(displayTitle)-读书笔记")
         #else
         return nil
         #endif
@@ -25,18 +106,19 @@ enum BookNotesExportService {
         authors: String,
         notes: [BookNote],
         dark: Bool,
-        library: LibraryStore? = nil
+        library: LibraryStore? = nil,
+        top250: Top250Store? = nil
     ) async -> URL? {
         #if canImport(UIKit)
         guard !notes.isEmpty else { return nil }
-        let matched = library?.matchedRecord(mediaType: .book, subjectID: "", title: title)
-        let coverImage = await loadCover(for: matched)
+        let resolved = shareInfo(title: title, authors: authors, library: library, top250: top250)
+        let coverImage = await loadCover(for: resolved.record)
         let canvas = BookNotesTimelineCanvas(
             title: title,
-            authors: authors,
+            bookInfo: resolved.info,
             notes: notes,
             cover: coverImage,
-            art: matched?.art ?? .bookCream,
+            art: resolved.record?.art ?? .bookCream,
             dark: dark
         )
         let renderer = ImageRenderer(content: canvas)
@@ -150,10 +232,148 @@ enum BookNotesExportService {
         return note.kindLabel
     }
 
+    // MARK: - Shared Header Helpers (aligned with desktop note_share.py)
+
+    private struct WrapFlowLayout: Layout {
+        var spacing: CGFloat = 6
+        var lineSpacing: CGFloat = 5
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let maxWidth = proposal.width ?? .infinity
+            var x: CGFloat = 0
+            var y: CGFloat = 0
+            var lineHeight: CGFloat = 0
+            var usedWidth: CGFloat = 0
+
+            for subview in subviews {
+                let size = subview.sizeThatFits(.unspecified)
+                if x > 0 && x + size.width > maxWidth {
+                    x = 0
+                    y += lineHeight + lineSpacing
+                    lineHeight = 0
+                }
+                x += size.width + spacing
+                usedWidth = max(usedWidth, x - spacing)
+                lineHeight = max(lineHeight, size.height)
+            }
+            return CGSize(width: maxWidth.isFinite ? maxWidth : usedWidth, height: y + lineHeight)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            var x = bounds.minX
+            var y = bounds.minY
+            var lineHeight: CGFloat = 0
+
+            for subview in subviews {
+                let size = subview.sizeThatFits(.unspecified)
+                if x > bounds.minX && x + size.width > bounds.maxX {
+                    x = bounds.minX
+                    y += lineHeight + lineSpacing
+                    lineHeight = 0
+                }
+                subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+                lineHeight = max(lineHeight, size.height)
+            }
+        }
+    }
+
+    private struct SharePill: View {
+        enum Style {
+            case neutral
+            case gold
+            case rank
+        }
+
+        let text: String
+        var starText: String? = nil
+        var style: Style = .neutral
+        let p: Palette
+        let dark: Bool
+
+        var body: some View {
+            HStack(spacing: 3) {
+                Text(text)
+                if let starText {
+                    Text(starText)
+                        .foregroundStyle(p.gold)
+                        .tracking(0.3)
+                }
+            }
+            .font(.system(size: 9.5, weight: style == .rank ? .bold : (style == .gold ? .semibold : .regular)))
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, 7.5)
+            .padding(.vertical, 3)
+            .background(backgroundView)
+            .clipShape(Capsule())
+        }
+
+        private var foregroundColor: Color {
+            switch style {
+            case .rank:
+                return dark ? Color(hex: 0x171A20) : .white
+            case .gold:
+                return p.gold
+            case .neutral:
+                return dark ? Color(hex: 0xB7BECB) : Color(hex: 0x575046)
+            }
+        }
+
+        @ViewBuilder
+        private var backgroundView: some View {
+            switch style {
+            case .rank:
+                LinearGradient(
+                    colors: dark ? [Color(hex: 0xE5B45F), Color(hex: 0xC98A22)] : [Color(hex: 0xC98A22), Color(hex: 0xB47A18)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            case .gold:
+                p.goldSoft
+            case .neutral:
+                dark ? Color.white.opacity(0.065) : Color.black.opacity(0.045)
+            }
+        }
+    }
+
+    private static func bookCoverView(cover: UIImage?, art: PosterArt, size: CGSize, p: Palette, dark: Bool) -> some View {
+        Group {
+            if let cover {
+                Image(uiImage: cover)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                PosterArtwork(art: art)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(p.goldBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(dark ? 0.30 : 0.12), radius: 5, y: 2)
+    }
+
+    @ViewBuilder
+    private static func bookMetadataPills(info: BookShareInfo, p: Palette, dark: Bool) -> some View {
+        if info.top250Rank > 0 {
+            SharePill(text: "豆瓣读书 Top250 · No.\(info.top250Rank)", style: .rank, p: p, dark: dark)
+        }
+        if info.doubanRating > 0 {
+            SharePill(text: String(format: "豆瓣 %.1f", info.doubanRating), style: .gold, p: p, dark: dark)
+        }
+        if info.myRating > 0 {
+            let stars = String(repeating: "★", count: info.myRating) + String(repeating: "☆", count: 5 - info.myRating)
+            SharePill(text: "我的评分", starText: stars, style: .neutral, p: p, dark: dark)
+        }
+    }
+
     // MARK: - Option A: Single Note Editorial Card
 
     private struct SingleNoteExportCanvas: View {
+        let title: String
         let note: BookNote
+        let bookInfo: BookShareInfo
+        let cover: UIImage?
+        let art: PosterArt
         let dark: Bool
 
         private var p: Palette { Palette(dark: dark) }
@@ -163,34 +383,50 @@ enum BookNotesExportService {
             let annotationText = note.note.trimmingCharacters(in: .whitespacesAndNewlines)
             let displayQuote = primaryText.isEmpty ? annotationText : primaryText
             let displayNote = primaryText.isEmpty ? "" : annotationText
+            let subtitle = bookInfo.subtitle
 
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center) {
-                    Text("READING NOTE")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .tracking(1.4)
-                        .foregroundStyle(p.gold)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).stroke(p.goldBorder, lineWidth: 1))
-                    Spacer(minLength: 0)
-                    Text(note.source.label)
-                        .font(.system(size: 11))
-                        .foregroundStyle(p.dim)
-                }
+                HStack(alignment: .center, spacing: 14) {
+                    BookNotesExportService.bookCoverView(
+                        cover: cover,
+                        art: art,
+                        size: CGSize(width: 70, height: 100),
+                        p: p,
+                        dark: dark
+                    )
 
-                Text("《\(note.title)》")
-                    .font(.system(size: 20, weight: .bold, design: dark ? .default : .serif))
-                    .foregroundStyle(p.text)
-                    .lineSpacing(3)
-                    .padding(.top, 14)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("BOOK NOTE · 读书笔记摘录")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.0)
+                            .foregroundStyle(p.gold)
 
-                if !note.authors.isEmpty {
-                    Text(note.authors)
-                        .font(.system(size: 12))
-                        .foregroundStyle(p.muted)
-                        .padding(.top, 4)
+                        Text("《\(title)》")
+                            .font(.system(size: 16.5, weight: .bold, design: dark ? .default : .serif))
+                            .foregroundStyle(p.text)
+                            .lineLimit(2)
+
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(p.muted)
+                                .lineLimit(2)
+                                .lineSpacing(1.5)
+                        }
+
+                        WrapFlowLayout(spacing: 5, lineSpacing: 5) {
+                            BookNotesExportService.bookMetadataPills(info: bookInfo, p: p, dark: dark)
+                            SharePill(text: note.source.label, style: .neutral, p: p, dark: dark)
+                        }
+                        .padding(.top, 2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(.bottom, 14)
+
+                Rectangle()
+                    .fill(p.line)
+                    .frame(height: 1)
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text("“")
@@ -234,7 +470,7 @@ enum BookNotesExportService {
                 .background(p.panel)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(p.line, lineWidth: 1))
-                .padding(.top, 16)
+                .padding(.top, 14)
 
                 Rectangle()
                     .fill(p.line)
@@ -262,21 +498,13 @@ enum BookNotesExportService {
 
     private struct BookNotesTimelineCanvas: View {
         let title: String
-        let authors: String
+        let bookInfo: BookShareInfo
         let notes: [BookNote]
         let cover: UIImage?
         let art: PosterArt
         let dark: Bool
 
         private var p: Palette { Palette(dark: dark) }
-
-        private var noteCount: Int {
-            notes.filter { !$0.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
-        }
-
-        private var highlightCount: Int {
-            notes.count - noteCount
-        }
 
         private var sourceSummary: String {
             let labels = Array(Set(notes.map { $0.source.label })).sorted()
@@ -290,57 +518,46 @@ enum BookNotesExportService {
         }
 
         var body: some View {
+            let subtitle = bookInfo.subtitle
+
             VStack(alignment: .leading, spacing: 0) {
                 // Hero Card
-                HStack(alignment: .center, spacing: 13) {
-                    Group {
-                        if let cover {
-                            Image(uiImage: cover)
-                                .resizable()
-                                .scaledToFill()
-                        } else {
-                            PosterArtwork(art: art)
-                        }
-                    }
-                    .frame(width: 54, height: 78)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(p.goldBorder, lineWidth: 1))
-                    .shadow(color: .black.opacity(dark ? 0.25 : 0.10), radius: 5, y: 2)
+                HStack(alignment: .center, spacing: 14) {
+                    BookNotesExportService.bookCoverView(
+                        cover: cover,
+                        art: art,
+                        size: CGSize(width: 72, height: 104),
+                        p: p,
+                        dark: dark
+                    )
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .center) {
-                            Text("READING NOTES")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .tracking(1.2)
-                                .foregroundStyle(p.gold)
-                            Spacer(minLength: 0)
-                            Text("共 \(notes.count) 条")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(p.gold)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(p.goldSoft)
-                                .clipShape(Capsule())
-                                .overlay(Capsule().stroke(p.goldBorder, lineWidth: 1))
-                        }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("BOOK NOTES · 读书笔记归档")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.0)
+                            .foregroundStyle(p.gold)
 
                         Text("《\(title)》")
                             .font(.system(size: 17, weight: .bold, design: dark ? .default : .serif))
                             .foregroundStyle(p.text)
                             .lineLimit(2)
 
-                        if !authors.isEmpty {
-                            Text(authors)
-                                .font(.system(size: 11.5))
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.system(size: 10.5))
                                 .foregroundStyle(p.muted)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .lineSpacing(1.5)
                         }
 
-                        Text("划线 \(highlightCount) · 批注 \(noteCount) · \(sourceSummary)")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(p.dim)
-                            .lineLimit(1)
+                        WrapFlowLayout(spacing: 5, lineSpacing: 5) {
+                            BookNotesExportService.bookMetadataPills(info: bookInfo, p: p, dark: dark)
+                            SharePill(text: "共 \(notes.count) 条", style: .gold, p: p, dark: dark)
+                            SharePill(text: sourceSummary, style: .neutral, p: p, dark: dark)
+                        }
+                        .padding(.top, 2)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(14)
                 .background(p.panel)

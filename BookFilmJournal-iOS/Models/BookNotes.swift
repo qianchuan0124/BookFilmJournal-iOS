@@ -438,6 +438,26 @@ enum BookNotesService {
         return sortNotes(Array(byKey.values))
     }
 
+    nonisolated static func sanitizedAuthors(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let collapsed = trimmed
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber || ("\u{4E00}"..."\u{9FFF}").contains($0) }
+        let placeholders: Set<String> = [
+            "unknowauthor",
+            "unknownauthor",
+            "unknown",
+            "unknow",
+            "na",
+            "none",
+            "null",
+            "未知作者",
+            "未知",
+        ]
+        return placeholders.contains(collapsed) ? "" : trimmed
+    }
+
     nonisolated private static func parse(_ raw: [String: Any], unknownTitle: String) -> BookNote? {
         let sourceRaw = string(raw["source"]).lowercased()
         let source: BookNoteSource
@@ -471,7 +491,7 @@ enum BookNotesService {
             sourceID: sourceID,
             assetID: assetID,
             title: title,
-            authors: string(raw["authors"]),
+            authors: sanitizedAuthors(string(raw["authors"])),
             kind: string(raw["kind"]),
             selectedText: selected,
             note: note,
